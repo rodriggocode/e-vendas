@@ -20,7 +20,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	userUsecase := usecase.NewUserUsecase(userRepository)
 	userHandler := handler.NewUserHandler(userUsecase)
 	loginRepsitory := postgres.NewLoginRepository(db)
-	loginUsecase := usecase.NewLoginUseCase(loginRepsitory)
+	loginUsecase := usecase.NewLoginUseCase(loginRepsitory, cfg.SecretKey)
 	loginHandler := handler.NewLoginHandler(loginUsecase)
 
 	r.HandleFunc("POST /api/v1/auth/register", userHandler.Register)

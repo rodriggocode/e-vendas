@@ -13,11 +13,10 @@ import (
 	"github.com/joho/godotenv"
 )
 
-var SecretKey []byte
-
 type Config struct {
 	DatabaseURL string
 	Port        string
+	SecretKey   []byte
 
 	// Rate limit de POST /api/v1/auth/register (S1).
 	RateLimitIPPerMin    int
@@ -57,7 +56,10 @@ func Load() (*Config, error) {
 		port = "3000"
 	}
 
-	SecretKey = []byte(os.Getenv("SECRET_KEY"))
+	secretKey := os.Getenv("SECRET_KEY")
+	if len(secretKey) < 32 {
+		return nil, errors.New("SECRET_KEY deve possuir pelo menos, 32 bytes")
+	}
 
 	n, err := strconv.Atoi(port)
 	if err != nil || n < 1 || n > 65535 {
@@ -100,6 +102,7 @@ func Load() (*Config, error) {
 		RateLimitEmailBurst:  emailBurst,
 		CORSOrigins:          listaDeEnv("CORS_ORIGINS"),
 		TrustedProxies:       trusted,
+		SecretKey:            []byte(secretKey),
 	}, nil
 }
 

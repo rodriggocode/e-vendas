@@ -1,72 +1,129 @@
 package security
 
 import (
-	"e-vendas/internal/config"
 	"errors"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
-	jwt "github.com/dgrijalva/jwt-go"
+	jwt "github.com/golang-jwt/jwt/v5"
 )
 
-func GenerationToken(id int) (string, error) {
-	permission := jwt.MapClaims{}
-	permission["authorized"] = true
-	permission["exp"] = time.Now().Add(time.Hour * 6).Unix()
-	permission["id"] = id
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, permission)
+func GenerationToken(id int, secretKey []byte) (string, error) {
+	if id <= 0 {
+		return "", errors.New("ID inválido")
+	}
 
-	return token.SignedString([]byte(config.SecretKey))
+	if len(secretKey) < 32 {
+		return "", errors.New("SECRET_KEY deve possuir pelo menos 32 bytes")
+	}
+
+	now := time.Now()
+
+	claims := jwt.MapClaims{
+		"authorized": true,
+		"id":         id,
+		"iat":        now.Unix(),
+		"exp":        now.Add(6 * time.Hour).Unix(),
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
+
+	return token.SignedString(secretKey)
 }
 
-func ValidateToken(r *http.Request) error {
+func parseToken(r *http.Request, secretKey []byte) (*jwt.Token, error) {
+	if len(secretKey) < 32 {
+		return nil, errors.New("SECRET_KEY inválida")
+	}
+
 	tokenString := extractToken(r)
-	token, err := jwt.Parse(tokenString, returnKey)
+	if tokenString == "" {
+		return nil, errors.New("token ausente")
+	}
+
+	return jwt.Parse(
+		tokenString,
+		func(token *jwt.Token) (interface{}, error) {
+			return returnKey(token, secretKey)
+		},
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuedAt(),
+	)
+}
+
+func ValidateToken(r *http.Request, secretKey []byte) error {
+	token, err := parseToken(r, secretKey)
 	if err != nil {
 		return err
 	}
-	if _, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
-		return nil
+
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok || !token.Valid {
+		return errors.New("token inválido")
 	}
 
-	return errors.New("Invalid token")
+	if _, ok := claims["exp"].(float64); !ok {
+		return errors.New("claim exp inválida")
+	}
+
+	if _, ok := claims["iat"].(float64); !ok {
+		return errors.New("claim iat inválida")
+	}
+
+	if authorized, ok := claims["authorized"].(bool); !ok || !authorized {
+		return errors.New("token não autorizado")
+	}
+
+	id, ok := claims["id"].(float64)
+	if !ok || id <= 0 || id != float64(int(id)) {
+		return errors.New("ID inválido")
+	}
+
+	return nil
 }
 
-func ExtractUserID(r *http.Request) (int, error) {
-    tokenString := extractToken(r)
-    token, err := jwt.Parse(tokenString, returnKey)
+func ExtractUserID(r *http.Request, secretKey []byte) (int, error) {
+	token, err := parseToken(r, secretKey)
 	if err != nil {
 		return 0, err
 	}
 
-	if permission, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
-		userID, err := strconv.ParseInt(fmt.Sprintf("%.0f", permission["id"]), 10, 0)
-		if err != nil {
-			return 0, err
-		}
-
-		return int(userID), nil
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok || !token.Valid {
+		return 0, errors.New("token inválido")
 	}
 
-	return 0, errors.New("Invalid token")
+	if authorized, ok := claims["authorized"].(bool); !ok || !authorized {
+		return 0, errors.New("token não autorizado")
+	}
+
+	id, ok := claims["id"].(float64)
+	if !ok || id <= 0 || id != float64(int(id)) {
+		return 0, errors.New("ID inválido")
+	}
+
+	return int(id), nil
 }
 
 func extractToken(r *http.Request) string {
-    parts := strings.Split(r.Header.Get("Authorization"), " ")
-    if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer"){
-        return parts[1]
-    }
+	parts := strings.Fields(r.Header.Get("Authorization"))
+
+	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+		return parts[1]
+	}
 
 	return ""
 }
 
-func returnKey(token *jwt.Token) (interface{}, error) {
-	if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-		return nil, fmt.Errorf("Metodo de assinatura inseperado! %v", token.Header["alg"])
+func returnKey(token *jwt.Token, secretKey []byte) (interface{}, error) {
+	if token.Method != jwt.SigningMethodHS256 {
+		return nil, fmt.Errorf(
+			"método de assinatura inesperado: %v",
+			token.Header["alg"],
+		)
 	}
 
-	return config.SecretKey, nil
+	return secretKey, nil
 }

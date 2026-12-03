@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+const testSecretKey = "chave-ficticia-para-testes-com-mais-de-32-bytes"
+
 func escreverDotenv(t *testing.T, conteudo string) {
 	t.Helper()
 	if err := os.WriteFile(".env", []byte(conteudo), 0o600); err != nil {
@@ -36,6 +38,7 @@ func TestLoad_SemDotenv_UsaVariaveisDeAmbiente(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("DATABASE_URL", "postgres://localhost:5432/loja")
 	semVariavel(t, "PORT")
+	t.Setenv("SECRET_KEY", testSecretKey)
 
 	cfg, err := Load()
 	if err != nil {
