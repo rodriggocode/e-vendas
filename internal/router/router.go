@@ -16,6 +16,8 @@ import (
 func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r := http.NewServeMux()
 
+	atuh := middleware.Authentication(cfg.SecretKey)
+
 	userRepository := postgres.NewUserRepository(db)
 	userUsecase := usecase.NewUserUsecase(userRepository)
 	userHandler := handler.NewUserHandler(userUsecase)
@@ -24,7 +26,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	loginHandler := handler.NewLoginHandler(loginUsecase)
 
 	r.HandleFunc("POST /api/v1/auth/register", userHandler.Register)
-	r.HandleFunc("GET /api/v1/users", middleware.Authentication(userHandler.GetUsers))
+	r.HandleFunc("GET /api/v1/users", atuh(userHandler.GetUsers))
 	r.HandleFunc("POST /api/v1/login", loginHandler.Login)
 	r.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		responses.JSON(w, http.StatusOK, struct {
