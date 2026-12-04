@@ -28,6 +28,10 @@ func (f *fakeUserRepository) CreateUser(ctx context.Context, user domain.User) (
 	return f.id, f.err
 }
 
+func (f *fakeUserRepository) GetUsers(ctx context.Context) ([]domain.User, error) {
+	return nil, nil
+}
+
 func novoHandlerDeTeste(t *testing.T, repo *fakeUserRepository) http.Handler {
 	t.Helper()
 	uc := usecase.NewUserUsecase(repo)

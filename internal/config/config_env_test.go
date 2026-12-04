@@ -54,9 +54,10 @@ func TestLoad_SemDotenv_UsaVariaveisDeAmbiente(t *testing.T) {
 
 func TestLoad_DotenvDefineValores(t *testing.T) {
 	t.Chdir(t.TempDir())
-	escreverDotenv(t, "DATABASE_URL=postgres://localhost:5432/loja\nPORT=4000\n")
+	escreverDotenv(t, "DATABASE_URL=postgres://localhost:5432/loja\nPORT=4000\nSECRET_KEY="+testSecretKey+"\n")
 	semVariavel(t, "DATABASE_URL")
 	semVariavel(t, "PORT")
+	semVariavel(t, "SECRET_KEY")
 
 	cfg, err := Load()
 	if err != nil {
@@ -87,9 +88,10 @@ func TestLoad_DatabaseURLAusenteRetornaErro(t *testing.T) {
 
 func TestLoad_PortInvalidaRetornaErro(t *testing.T) {
 	t.Chdir(t.TempDir())
-	escreverDotenv(t, "DATABASE_URL=postgres://localhost:5432/loja\nPORT=abc\n")
+	escreverDotenv(t, "DATABASE_URL=postgres://localhost:5432/loja\nPORT=abc\nSECRET_KEY="+testSecretKey+"\n")
 	semVariavel(t, "DATABASE_URL")
 	semVariavel(t, "PORT")
+	semVariavel(t, "SECRET_KEY")
 
 	_, err := Load()
 	if err == nil {
@@ -116,8 +118,9 @@ func TestLoad_CotasDeRateLimite(t *testing.T) {
 	t.Chdir(t.TempDir())
 	escreverDotenv(t, "DATABASE_URL=postgres://localhost:5432/loja\n"+
 		"RATE_LIMIT_IP_PER_MIN=30\nRATE_LIMIT_IP_BURST=9\n"+
-		"RATE_LIMIT_EMAIL_PER_MIN=7\nRATE_LIMIT_EMAIL_BURST=2\n")
-	for _, nome := range []string{"DATABASE_URL", "RATE_LIMIT_IP_PER_MIN", "RATE_LIMIT_IP_BURST", "RATE_LIMIT_EMAIL_PER_MIN", "RATE_LIMIT_EMAIL_BURST"} {
+		"RATE_LIMIT_EMAIL_PER_MIN=7\nRATE_LIMIT_EMAIL_BURST=2\n"+
+		"SECRET_KEY="+testSecretKey+"\n")
+	for _, nome := range []string{"DATABASE_URL", "RATE_LIMIT_IP_PER_MIN", "RATE_LIMIT_IP_BURST", "RATE_LIMIT_EMAIL_PER_MIN", "RATE_LIMIT_EMAIL_BURST", "SECRET_KEY"} {
 		semVariavel(t, nome)
 	}
 
@@ -133,8 +136,9 @@ func TestLoad_CotasDeRateLimite(t *testing.T) {
 
 func TestLoad_CotasDefault(t *testing.T) {
 	t.Chdir(t.TempDir())
-	escreverDotenv(t, "DATABASE_URL=postgres://localhost:5432/loja\n")
+	escreverDotenv(t, "DATABASE_URL=postgres://localhost:5432/loja\nSECRET_KEY="+testSecretKey+"\n")
 	semVariavel(t, "DATABASE_URL")
+	semVariavel(t, "SECRET_KEY")
 	for _, nome := range []string{"RATE_LIMIT_IP_PER_MIN", "RATE_LIMIT_IP_BURST", "RATE_LIMIT_EMAIL_PER_MIN", "RATE_LIMIT_EMAIL_BURST"} {
 		semVariavel(t, nome)
 	}
@@ -181,10 +185,12 @@ func TestLoad_CotaZeroOuNegativaRetornaErro(t *testing.T) {
 func TestLoad_ListasDeCORSEProxies(t *testing.T) {
 	t.Chdir(t.TempDir())
 	escreverDotenv(t, "DATABASE_URL=postgres://localhost:5432/loja\n"+
-		"CORS_ORIGINS=https://a.com, https://b.com\nTRUSTED_PROXIES=10.0.0.0/8,192.168.0.0/16\n")
+		"CORS_ORIGINS=https://a.com, https://b.com\nTRUSTED_PROXIES=10.0.0.0/8,192.168.0.0/16\n"+
+		"SECRET_KEY="+testSecretKey+"\n")
 	semVariavel(t, "DATABASE_URL")
 	semVariavel(t, "CORS_ORIGINS")
 	semVariavel(t, "TRUSTED_PROXIES")
+	semVariavel(t, "SECRET_KEY")
 
 	cfg, err := Load()
 	if err != nil {

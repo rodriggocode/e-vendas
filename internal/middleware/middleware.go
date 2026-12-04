@@ -15,18 +15,18 @@ func Logger(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func Authentication(secretKey []byte) func(http.HandlerFunc) http.HandlerFunc {
-    return func(next http.HandlerFunc) http.HandlerFunc{
-       return func(w http.ResponseWriter, r *http.Request) {
-           if err := security.ValidateToken(r, secretKey); err != nil{
-               responses.ResponseError(
-                   w,
-                   http.StatusUnauthorized,
-                   "unauthorized",
-                   "token invalido ou ausente",
-                )
-                return
-           }
-           next(w, r)
-       }
-    }
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			if err := security.ValidateToken(r, secretKey); err != nil {
+				responses.ResponseError(
+					w,
+					http.StatusUnauthorized,
+					"unauthorized",
+					"token invalido ou ausente",
+				)
+				return
+			}
+			next(w, r)
+		}
+	}
 }

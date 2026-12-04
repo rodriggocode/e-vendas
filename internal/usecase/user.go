@@ -23,12 +23,12 @@ func NewUserUsecase(repo domain.UserRepository) *UserCase {
 	}
 }
 
-type LoginUsecase struct{
-  login domain.LoginRepository
+type LoginUsecase struct {
+	login domain.LoginRepository
 }
 
-func NewLogin(login domain.LoginRepository) *LoginUsecase{
-  return &LoginUsecase{login: login}
+func NewLogin(login domain.LoginRepository) *LoginUsecase {
+	return &LoginUsecase{login: login}
 }
 
 func (us *UserCase) CreateUser(ctx context.Context, name, email, phone, password string) (domain.User, error) {
@@ -109,19 +109,18 @@ func (us *UserCase) GetUsers(ctx context.Context) ([]domain.User, error) {
 	return us.repository.GetUsers(ctx)
 }
 
+func (us *LoginUsecase) Login(ctx context.Context, email, password string) (domain.User, error) {
+	user, err := us.login.Login(ctx, email)
+	if err != nil {
+		return domain.User{}, domain.ErrNotFound
+	}
+	if err := security.CheckPassword(user.PasswordHash, password); err != nil {
+		return domain.User{}, domain.ErrNotFound
+	}
 
-func(us *LoginUsecase) Login(ctx context.Context, email, password string)(domain.User, error){
-  user, err := us.login.Login(ctx, email)
-  if err != nil{
-    return  domain.User{}, domain.ErrNotFound
-  }
-  if err := security.CheckPassword(user.PasswordHash, password); err != nil{
-    return  domain.User{}, domain.ErrNotFound
-  }
+	user.PasswordHash = ""
 
-  user.PasswordHash = ""
-
-  return user, nil
+	return user, nil
 }
 
 func onlyDigits(s string) string {
@@ -132,4 +131,3 @@ func onlyDigits(s string) string {
 		return -1
 	}, s)
 }
-

@@ -16,6 +16,16 @@ import (
 func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r := http.NewServeMux()
 
+	rl := middleware.RateLimitConfig{
+		IPPerMin:       cfg.RateLimitIPPerMin,
+		IPBurst:        cfg.RateLimitIPBurst,
+		EmailPerMin:    cfg.RateLimitEmailPerMin,
+		EmailBurst:     cfg.RateLimitEmailBurst,
+		TrustedProxies: cfg.TrustedProxies,
+	}
+	limitRegister := middleware.RateLimit(rl, "register")
+	limitLogin := middleware.RateLimit(rl, "login")
+
 	atuh := middleware.Authentication(cfg.SecretKey)
 
 	userRepository := postgres.NewUserRepository(db)
@@ -25,9 +35,9 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	loginUsecase := usecase.NewLoginUseCase(loginRepsitory, cfg.SecretKey)
 	loginHandler := handler.NewLoginHandler(loginUsecase)
 
-	r.HandleFunc("POST /api/v1/auth/register", userHandler.Register)
+	r.HandleFunc("POST /api/v1/auth/register", limitRegister(userHandler.Register))
 	r.HandleFunc("GET /api/v1/users", atuh(userHandler.GetUsers))
-	r.HandleFunc("POST /api/v1/login", loginHandler.Login)
+	r.HandleFunc("POST /api/v1/login", limitLogin(loginHandler.Login))
 	r.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		responses.JSON(w, http.StatusOK, struct {
 			Status string `json:"status"`
@@ -35,6 +45,9 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 			Status: "ok",
 		})
 	})
-
-	return r
+	var h http.Handler = r
+	h = middleware.CORS(cfg.CORSOrigins)(h)
+	h = middleware.SecurityHeaders(h)
+	h = middleware.Recover(h)
+	return h
 }

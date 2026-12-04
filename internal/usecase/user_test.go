@@ -25,6 +25,10 @@ func (f *fakeUserRepository) CreateUser(ctx context.Context, user domain.User) (
 	return f.id, f.err
 }
 
+func (f *fakeUserRepository) GetUsers(ctx context.Context) ([]domain.User, error) {
+	return nil, nil
+}
+
 func TestCreateUser_HashesSenhaAntesDeSalvar(t *testing.T) {
 	repo := &fakeUserRepository{id: 42}
 	uc := NewUserUsecase(repo)
