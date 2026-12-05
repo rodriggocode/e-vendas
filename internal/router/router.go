@@ -23,8 +23,10 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 		EmailBurst:     cfg.RateLimitEmailBurst,
 		TrustedProxies: cfg.TrustedProxies,
 	}
+
 	limitRegister := middleware.RateLimit(rl, "register")
 	limitLogin := middleware.RateLimit(rl, "login")
+	limitUpadate := middleware.RateLimit(rl, "update-profile")
 
 	atuh := middleware.Authentication(cfg.SecretKey)
 
@@ -34,10 +36,13 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	loginRepsitory := postgres.NewLoginRepository(db)
 	loginUsecase := usecase.NewLoginUseCase(loginRepsitory, cfg.SecretKey)
 	loginHandler := handler.NewLoginHandler(loginUsecase)
+	
+	admin := middleware.RequireAdmin(userRepository)
 
 	r.HandleFunc("POST /api/v1/auth/register", limitRegister(userHandler.Register))
-	r.HandleFunc("GET /api/v1/users", atuh(userHandler.GetUsers))
+	r.HandleFunc("GET /api/v1/users", atuh(admin(userHandler.GetUsers)))
 	r.HandleFunc("POST /api/v1/login", limitLogin(loginHandler.Login))
+	r.HandleFunc("PUT /api/v1/users/me", atuh(limitUpadate(userHandler.UpdateUser)))
 	r.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		responses.JSON(w, http.StatusOK, struct {
 			Status string `json:"status"`

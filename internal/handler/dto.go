@@ -39,3 +39,9 @@ type LoginResponse struct {
 	Email string `json:"email"`
 	Token string `json:"token_jwt"`
 }
+
+type UpdateProfileRequest struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Phone string `json:"phone"`
+}

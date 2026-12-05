@@ -75,3 +75,67 @@ func (repo *UserRepository) GetUsers(ctx context.Context) ([]domain.User, error)
 
 	return pgx.CollectRows(rows, pgx.RowToStructByNameLax[domain.User])
 }
+
+func (repo *UserRepository) UpdateUser(ctx context.Context, id int, name, email, phone string) (domain.User, error) {
+	sql := `
+		UPDATE users 
+		SET name = $1, 
+		email = $2::text, 
+		phone = $3,
+		email_verified_at = CASE WHEN lower(email) <> lower($2::text) THEN NULL ELSE email_verified_at END 
+		WHERE id = $4 AND active = true
+		RETURNING id, name, email, COALESCE(phone, ''), active, is_platform_admin,
+			email_verified_at, created_at, updated_at`
+
+	var phoneValue pgtype.Text
+	if phone != "" {
+		phoneValue.Valid = true
+		phoneValue.String = phone
+	}
+
+	var user domain.User
+	err := repo.db.QueryRow(ctx, sql, name, email, phoneValue, id).Scan(
+		&user.ID, &user.Name, &user.Email, &user.Phone, &user.Active,
+		&user.IsPlatformAdmin, &user.EmailVerifiedAt, &user.CreatedAt, &user.UpdatedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.User{}, domain.ErrNotFound
+		}
+
+		var pgErr *pgconn.PgError
+
+		if errors.As(err, &pgErr) {
+			switch pgErr.Code {
+			case "23505":
+				return domain.User{}, domain.ErrConflict
+			case "22001":
+				return domain.User{}, &domain.ValidationError{Message: "um campo excede o tamanho maximo permitido"}
+			}
+		}
+
+		return domain.User{}, fmt.Errorf("atualizado  usuario: %w", err)
+	}
+
+	return user, nil
+}
+
+func (repo *UserRepository) IsActiveAdmin(ctx context.Context, id int) (bool, error){
+	var ok bool
+	
+	err := repo.db.QueryRow(
+		ctx, 
+		`SELECT active AND is_platform_admin FROM users WHERE id = $1`, id,
+	).Scan(&ok)
+	
+	if err != nil{
+		if errors.Is(err, pgx.ErrNoRows){
+			return false, nil
+		}
+		
+		return false, fmt.Errorf("verificando admin: %w", err)
+	}
+	
+	return ok, nil
+}

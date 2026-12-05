@@ -105,6 +105,36 @@ func validateRegister(name, email, phone, password string) error {
 	return nil
 }
 
+func validateProfile(name, email, phone string) error {
+
+	if name == "" {
+		return &domain.ValidationError{Message: "o nome e obrigatorio"}
+	}
+
+	if utf8.RuneCountInString(name) > nameMaxLength {
+		return &domain.ValidationError{Message: "o nome deve ter no maximo 120 caracteres"}
+	}
+
+	if email == "" {
+		return &domain.ValidationError{Message: "o e-mail e obrigatorio"}
+	}
+
+	if len(email) > 254 {
+		return &domain.ValidationError{Message: "e-mail muito longo"}
+	}
+
+	if phone != "" && (len(phone) < 10 || len(phone) > 13) {
+		return &domain.ValidationError{Message: "telefone invalido"}
+	}
+
+	addr, err := mail.ParseAddress(email)
+	if err != nil || addr.Address != email {
+		return &domain.ValidationError{Message: "e-mail invalido"}
+	}
+
+	return nil
+}
+
 func (us *UserCase) GetUsers(ctx context.Context) ([]domain.User, error) {
 	return us.repository.GetUsers(ctx)
 }
@@ -121,6 +151,27 @@ func (us *LoginUsecase) Login(ctx context.Context, email, password string) (doma
 	user.PasswordHash = ""
 
 	return user, nil
+}
+
+func (us *UserCase) UpdateUser(ctx context.Context, id int, name, email, phone string) (domain.User, error) {
+	if id < 0 {
+		return domain.User{}, domain.ErrNotFound
+	}
+
+	name = strings.TrimSpace(name)
+	email = strings.TrimSpace(email)
+	originalPhone := strings.TrimSpace(phone)
+	phone = onlyDigits(originalPhone)
+
+	if originalPhone != "" && phone == "" {
+		return domain.User{}, &domain.ValidationError{Message: "telefone invalido"}
+	}
+
+	if err := validateProfile(name, email, phone); err != nil {
+		return domain.User{}, err
+	}
+
+	return us.repository.UpdateUser(ctx, id, name, email, phone)
 }
 
 func onlyDigits(s string) string {

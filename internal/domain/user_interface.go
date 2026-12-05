@@ -1,8 +1,11 @@
 package domain
 
-import "context"
+import (
+	"context"
+)
 
 type UserRepository interface {
 	CreateUser(ctx context.Context, user User) (int, error)
 	GetUsers(ctx context.Context) ([]User, error)
+	UpdateUser(ctx context.Context, id int, name, email, phone string) (User, error)
 }
