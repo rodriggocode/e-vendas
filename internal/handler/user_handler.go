@@ -222,3 +222,43 @@ func (us *userHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt:       user.UpdatedAt,
 	})
 }
+
+func(us *userHandler) DeleteMe(w http.ResponseWriter, r *http.Request){
+	id, ok := middleware.UserIDFromContext(r.Context())
+	
+	if !ok {
+		responses.ResponseError(
+			w, 
+			http.StatusUnauthorized, 
+			"unauthorized", 
+			"token invalido ou ausente",
+		)
+		
+		return
+	}
+	
+	err := us.userCase.DeleteUser(r.Context(), id)
+	if err != nil{
+		if errors.Is(err, domain.ErrNotFound){
+			responses.ResponseError(
+				w, 
+				http.StatusUnauthorized, 
+				"not_found",
+				"usuario nao encontrado",
+			)
+			return
+		}
+		
+		log.Println(err)
+		responses.ResponseError(
+			w, 
+			http.StatusInternalServerError, 
+			"internal_error", 
+			"erro interno do servidor",
+		)
+	}
+	
+	w.WriteHeader(http.StatusNoContent)
+	
+	
+}

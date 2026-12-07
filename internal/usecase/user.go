@@ -174,6 +174,14 @@ func (us *UserCase) UpdateUser(ctx context.Context, id int, name, email, phone s
 	return us.repository.UpdateUser(ctx, id, name, email, phone)
 }
 
+func (us *UserCase) DeleteUser(ctx context.Context, id int) error{
+	if id <= 0{
+		return domain.ErrNotFound
+	}
+	
+	return us.repository.DeleteUser(ctx, id)
+}
+
 func onlyDigits(s string) string {
 	return strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' {

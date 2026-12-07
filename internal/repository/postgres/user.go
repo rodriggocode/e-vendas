@@ -139,3 +139,18 @@ func (repo *UserRepository) IsActiveAdmin(ctx context.Context, id int) (bool, er
 	
 	return ok, nil
 }
+
+func (repo *UserRepository) DeleteUser(ctx context.Context, id int) error{
+	sql := `UPDATE users SET active = false WHERE id = $1 AND active = true`
+	
+	tag, err := repo.db.Exec(ctx, sql, id)
+	if err != nil{
+		return fmt.Errorf("desativando o usuario: %w", err)
+	}
+	
+	if tag.RowsAffected() == 0 {
+		return domain.ErrNotFound
+	}
+	
+	return nil
+}
