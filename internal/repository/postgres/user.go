@@ -63,7 +63,7 @@ func (repo *UserRepository) GetUsers(ctx context.Context) ([]domain.User, error)
         email_verified_at,
         created_at,
         updated_at
-    FROM users
+    FROM users WHERE active = true
 `
 
 	rows, err := repo.db.Query(ctx, query)
@@ -121,36 +121,117 @@ func (repo *UserRepository) UpdateUser(ctx context.Context, id int, name, email,
 	return user, nil
 }
 
-func (repo *UserRepository) IsActiveAdmin(ctx context.Context, id int) (bool, error){
+func (repo *UserRepository) IsActiveAdmin(ctx context.Context, id int) (bool, error) {
 	var ok bool
-	
+
 	err := repo.db.QueryRow(
-		ctx, 
+		ctx,
 		`SELECT active AND is_platform_admin FROM users WHERE id = $1`, id,
 	).Scan(&ok)
-	
-	if err != nil{
-		if errors.Is(err, pgx.ErrNoRows){
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
 		}
-		
+
 		return false, fmt.Errorf("verificando admin: %w", err)
 	}
-	
+
 	return ok, nil
 }
 
-func (repo *UserRepository) DeleteUser(ctx context.Context, id int) error{
+func (repo *UserRepository) IsActive(ctx context.Context, id int) (bool, error) {
+	var active bool
+
+	err := repo.db.QueryRow(ctx, `SELECT active FROM users WHERE id = $1`, id).Scan(&active)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		return false, fmt.Errorf("verificando usuário ativo: %w", err)
+	}
+
+	return active, nil
+}
+
+func (repo *UserRepository) DeleteUser(ctx context.Context, id int) error {
 	sql := `UPDATE users SET active = false WHERE id = $1 AND active = true`
-	
+
 	tag, err := repo.db.Exec(ctx, sql, id)
-	if err != nil{
+	if err != nil {
 		return fmt.Errorf("desativando o usuario: %w", err)
 	}
-	
+
 	if tag.RowsAffected() == 0 {
 		return domain.ErrNotFound
 	}
-	
+
 	return nil
+}
+
+func (repo *UserRepository) UserByID(ctx context.Context, id int) (domain.User, error) {
+
+	sql := `
+		SELECT id, name, email, COALESCE(phone, ''),
+		active, is_platform_admin, email_verified_at,
+		created_at, updated_at FROM users WHERE id = $1
+	`
+
+	var user domain.User
+	err := repo.db.QueryRow(ctx, sql, id).Scan(
+		&user.ID,
+		&user.Name,
+		&user.Email,
+		&user.Phone,
+		&user.Active,
+		&user.IsPlatformAdmin,
+		&user.EmailVerifiedAt,
+		&user.CreatedAt,
+		&user.UpdatedAt,
+	)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.User{}, domain.ErrNotFound
+		}
+
+		return domain.User{}, fmt.Errorf("buscando usuario por id: %w", err)
+	}
+	return user, nil
+}
+
+func (repo *UserRepository) PasswordHash(ctx context.Context, id int) (string, error) {
+	var hash string
+
+	err := repo.db.QueryRow(ctx, `SELECT password_hash FROM users WHERE id = $1 AND active = true`, id).Scan(&hash)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", domain.ErrNotFound
+		}
+
+		return "", fmt.Errorf("buscando hah da senha: %w", err)
+	}
+
+	return hash, nil
+}
+
+func (repo *UserRepository) PasswordHashByID(ctx context.Context, id int) (string, error) {
+
+	var hash string
+
+	err := repo.db.QueryRow(
+		ctx,
+		`SELECT password_hash FROM users WHERE id = $1 AND active = true`, id,
+	).Scan(&hash)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return "", domain.ErrNotFound
+		}
+
+		return "", fmt.Errorf("buscando hash da senha: %w", err)
+	}
+
+	return hash, nil
 }

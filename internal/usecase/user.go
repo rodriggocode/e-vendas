@@ -153,8 +153,8 @@ func (us *LoginUsecase) Login(ctx context.Context, email, password string) (doma
 	return user, nil
 }
 
-func (us *UserCase) UpdateUser(ctx context.Context, id int, name, email, phone string) (domain.User, error) {
-	if id < 0 {
+func (us *UserCase) UpdateUser(ctx context.Context, id int, name, email, phone, currentPassword string) (domain.User, error) {
+	if id <= 0 {
 		return domain.User{}, domain.ErrNotFound
 	}
 
@@ -171,15 +171,48 @@ func (us *UserCase) UpdateUser(ctx context.Context, id int, name, email, phone s
 		return domain.User{}, err
 	}
 
+	current, err := us.repository.UserByID(ctx, id)
+	if err != nil {
+		return domain.User{}, err
+	}
+
+	if !strings.EqualFold(current.Email, email) {
+		hash, err := us.repository.PasswordHashByID(ctx, id)
+		if err != nil {
+			return domain.User{}, err
+		}
+
+		if err := security.CheckPassword(hash, currentPassword); err != nil {
+			return domain.User{}, ErrInvalidCredentials
+		}
+	}
+
 	return us.repository.UpdateUser(ctx, id, name, email, phone)
 }
 
-func (us *UserCase) DeleteUser(ctx context.Context, id int) error{
-	if id <= 0{
+func (us *UserCase) DeleteUser(ctx context.Context, id int, password string) error {
+	if id <= 0 {
 		return domain.ErrNotFound
 	}
-	
+
+	hash, err := us.repository.PasswordHashByID(ctx, id)
+	if err != nil {
+		return err
+	}
+
+	if err := security.CheckPassword(hash, password); err != nil {
+		return ErrInvalidCredentials
+	}
+
 	return us.repository.DeleteUser(ctx, id)
+}
+
+func (us *UserCase) UserByID(ctx context.Context, id int) (domain.User, error) {
+	if id <= 0 {
+		return domain.User{}, domain.ErrNotFound
+	}
+
+	return us.repository.UserByID(ctx, id)
 }
 
 func onlyDigits(s string) string {

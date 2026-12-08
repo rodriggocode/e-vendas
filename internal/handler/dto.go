@@ -41,7 +41,12 @@ type LoginResponse struct {
 }
 
 type UpdateProfileRequest struct {
-	Name  string `json:"name"`
-	Email string `json:"email"`
-	Phone string `json:"phone"`
+	Name            string `json:"name"`
+	Email           string `json:"email"`
+	Phone           string `json:"phone"`
+	CurrentPassword string `json:"current_password"`
+}
+
+type DeleAccountRequest struct {
+	Password string `json:"password"`
 }

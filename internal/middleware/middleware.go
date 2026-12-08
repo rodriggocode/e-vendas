@@ -11,8 +11,12 @@ import (
 type ctxKey struct{}
 
 // AdminChecker é implementado pelo repositório de usuários.
-type AdminChecker interface{
+type AdminChecker interface {
 	IsActiveAdmin(ctx context.Context, id int) (bool, error)
+}
+
+type ActiveChecker interface {
+	IsActive(ctx context.Context, id int) (bool, error)
 }
 
 // UserIDFromContext devolve o id do usuário autenticado (vem do token).
@@ -28,7 +32,7 @@ func Logger(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func Authentication(secretKey []byte) func(http.HandlerFunc) http.HandlerFunc {
+func Authentication(secretKey []byte, checker ActiveChecker) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			id, err := autenticar(r, secretKey)
@@ -39,6 +43,19 @@ func Authentication(secretKey []byte) func(http.HandlerFunc) http.HandlerFunc {
 					"unauthorized",
 					"token inválido ou ausente",
 				)
+				return
+			}
+
+			active, err := checker.IsActive(r.Context(), id)
+			if err != nil {
+				log.Println(err)
+				responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
+
+				return
+			}
+
+			if !active {
+				responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
 				return
 			}
 
@@ -57,7 +74,7 @@ func autenticar(r *http.Request, secretKey []byte) (int, error) {
 }
 
 // RequireAdmin deve rodar DEPOIS do Authentication (precisa do id no contexto).
-	
+
 func RequireAdmin(checker AdminChecker) func(http.HandlerFunc) http.HandlerFunc {
 	return func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {

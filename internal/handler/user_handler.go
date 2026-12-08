@@ -84,17 +84,15 @@ func (us *userHandler) Register(w http.ResponseWriter, r *http.Request) {
 }
 
 func (us *userHandler) GetUsers(w http.ResponseWriter, r *http.Request) {
-	var res []UserResponse
-
 	users, err := us.userCase.GetUsers(r.Context())
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
 
+	if err != nil {
+		log.Println(err)
+		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
+
+	res := make([]UserResponse, 0, len(users))
 
 	for _, user := range users {
 		resp := UserResponse{
@@ -191,7 +189,7 @@ func (us *userHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := us.userCase.UpdateUser(r.Context(), id, req.Name, req.Email, req.Phone)
+	user, err := us.userCase.UpdateUser(r.Context(), id, req.Name, req.Email, req.Phone, req.CurrentPassword)
 
 	if err != nil {
 		var vErr *domain.ValidationError
@@ -203,6 +201,8 @@ func (us *userHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 			responses.ResponseError(w, http.StatusConflict, "conflict", "e-mail já cadastrado")
 		case errors.Is(err, domain.ErrNotFound):
 			responses.ResponseError(w, http.StatusNotFound, "not_found", "usuário não encontrado")
+		case errors.Is(err, usecase.ErrInvalidCredentials):
+			responses.ResponseError(w, http.StatusForbidden, "invalid_password", "senha atual incorreta")
 		default:
 			log.Println(err)
 			responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
@@ -223,42 +223,114 @@ func (us *userHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func(us *userHandler) DeleteMe(w http.ResponseWriter, r *http.Request){
+func (us *userHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
 	id, ok := middleware.UserIDFromContext(r.Context())
-	
+
 	if !ok {
 		responses.ResponseError(
-			w, 
-			http.StatusUnauthorized, 
-			"unauthorized", 
+			w,
+			http.StatusUnauthorized,
+			"unauthorized",
 			"token invalido ou ausente",
 		)
-		
+
 		return
 	}
-	
-	err := us.userCase.DeleteUser(r.Context(), id)
-	if err != nil{
-		if errors.Is(err, domain.ErrNotFound){
+
+	var req DeleAccountRequest
+
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+
+	err := us.userCase.DeleteUser(r.Context(), id, req.Password)
+	if err != nil {
+		if errors.Is(err, usecase.ErrInvalidCredentials) {
 			responses.ResponseError(
-				w, 
-				http.StatusUnauthorized, 
+				w,
+				http.StatusForbidden,
+				"invalid_password",
+				"senha incorreta",
+			)
+			return
+		}
+
+		if errors.Is(err, domain.ErrNotFound) {
+			responses.ResponseError(
+				w,
+				http.StatusNotFound,
+				"not_found",
+				"usuário não encontrado",
+			)
+			return
+		}
+
+		log.Println(err)
+		responses.ResponseError(
+			w,
+			http.StatusInternalServerError,
+			"internal_error",
+			"erro interno",
+		)
+
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+
+}
+
+func (us *userHandler) GetMe(w http.ResponseWriter, r *http.Request) {
+	id, ok := middleware.UserIDFromContext(r.Context())
+
+	if !ok {
+		responses.ResponseError(
+			w,
+			http.StatusUnauthorized,
+			"unauthorized",
+			"token invalido ou ausente",
+		)
+
+		return
+	}
+
+	user, err := us.userCase.UserByID(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			responses.ResponseError(
+				w,
+				http.StatusNotFound,
 				"not_found",
 				"usuario nao encontrado",
 			)
 			return
 		}
-		
+
 		log.Println(err)
-		responses.ResponseError(
-			w, 
-			http.StatusInternalServerError, 
-			"internal_error", 
-			"erro interno do servidor",
-		)
+		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+
+		return
 	}
-	
-	w.WriteHeader(http.StatusNoContent)
-	
-	
+
+	if !user.Active {
+		responses.ResponseError(
+			w,
+			http.StatusNotFound,
+			"not_found",
+			"usuario nao encontrado",
+		)
+		return
+	}
+
+	responses.JSON(w, http.StatusOK, UserResponse{
+		ID:              user.ID,
+		Name:            user.Name,
+		Email:           user.Email,
+		Phone:           user.Phone,
+		Active:          user.Active,
+		IsPlatformAdmin: user.IsPlatformAdmin,
+		EmailVerifiedAt: user.EmailVerifiedAt,
+		CreatedAt:       user.CreatedAt,
+		UpdatedAt:       user.UpdatedAt,
+	})
 }

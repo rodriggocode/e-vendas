@@ -16,10 +16,19 @@ import (
 const rotaRegister = "/api/v1/auth/register"
 
 type fakeUserRepository struct {
-	created domain.User
-	id      int
-	err     error
-	called  bool
+	created     domain.User
+	id          int
+	err         error
+	called      bool
+	deleteErr   error
+	deletedID   int
+	updateErr   error
+	updatedUser domain.User
+	users       []domain.User
+	getErr      error
+	userByID    domain.User
+	userByIDErr error
+	byID        int
 }
 
 func (f *fakeUserRepository) CreateUser(ctx context.Context, user domain.User) (int, error) {
@@ -29,7 +38,24 @@ func (f *fakeUserRepository) CreateUser(ctx context.Context, user domain.User) (
 }
 
 func (f *fakeUserRepository) GetUsers(ctx context.Context) ([]domain.User, error) {
-	return nil, nil
+	return f.users, f.getErr
+}
+
+func (f *fakeUserRepository) UpdateUser(ctx context.Context, id int, name, email, phone string) (domain.User, error) {
+	if f.updateErr != nil {
+		return domain.User{}, f.updateErr
+	}
+	return f.updatedUser, nil
+}
+
+func (f *fakeUserRepository) DeleteUser(ctx context.Context, id int) error {
+	f.deletedID = id
+	return f.deleteErr
+}
+
+func (f *fakeUserRepository) UserByID(ctx context.Context, id int) (domain.User, error) {
+	f.byID = id
+	return f.userByID, f.userByIDErr
 }
 
 func novoHandlerDeTeste(t *testing.T, repo *fakeUserRepository) http.Handler {
