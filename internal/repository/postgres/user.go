@@ -155,11 +155,20 @@ func (repo *UserRepository) IsActive(ctx context.Context, id int) (bool, error) 
 }
 
 func (repo *UserRepository) DeleteUser(ctx context.Context, id int) error {
-	sql := `UPDATE users SET active = false WHERE id = $1 AND active = true`
+	sql := `
+		UPDATE users
+		SET active = false,
+		    name = 'Usuário removido',
+		    email = 'excluido+' || id::text || '@invalid',
+		    phone = NULL,
+		    password_hash = '!',
+		    is_platform_admin = false,
+		    email_verified_at = NULL
+		WHERE id = $1 AND active = true`
 
 	tag, err := repo.db.Exec(ctx, sql, id)
 	if err != nil {
-		return fmt.Errorf("desativando o usuario: %w", err)
+		return fmt.Errorf("anonimizando o usuario: %w", err)
 	}
 
 	if tag.RowsAffected() == 0 {
