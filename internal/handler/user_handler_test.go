@@ -16,19 +16,26 @@ import (
 const rotaRegister = "/api/v1/auth/register"
 
 type fakeUserRepository struct {
-	created     domain.User
-	id          int
-	err         error
-	called      bool
-	deleteErr   error
-	deletedID   int
-	updateErr   error
-	updatedUser domain.User
-	users       []domain.User
-	getErr      error
-	userByID    domain.User
-	userByIDErr error
-	byID        int
+	created         domain.User
+	id              int
+	err             error
+	called          bool
+	deleteErr       error
+	deletedID       int
+	updateErr       error
+	updatedUser     domain.User
+	users           []domain.User
+	getErr          error
+	userByID        domain.User
+	userByIDErr     error
+	byID            int
+	passwordHash    string
+	passwordHashErr error
+	hashID          int
+	activeErr       error
+	activeID        int
+	inactive        bool
+	deleted         bool
 }
 
 func (f *fakeUserRepository) CreateUser(ctx context.Context, user domain.User) (int, error) {
@@ -50,12 +57,33 @@ func (f *fakeUserRepository) UpdateUser(ctx context.Context, id int, name, email
 
 func (f *fakeUserRepository) DeleteUser(ctx context.Context, id int) error {
 	f.deletedID = id
-	return f.deleteErr
+	if f.deleteErr != nil {
+		return f.deleteErr
+	}
+	if f.deleted {
+		return domain.ErrNotFound
+	}
+	f.deleted = true
+	f.inactive = true // soft-delete: Authentication bloqueia o token em seguida
+	return nil
 }
 
 func (f *fakeUserRepository) UserByID(ctx context.Context, id int) (domain.User, error) {
 	f.byID = id
 	return f.userByID, f.userByIDErr
+}
+
+func (f *fakeUserRepository) PasswordHashByID(ctx context.Context, id int) (string, error) {
+	f.hashID = id
+	return f.passwordHash, f.passwordHashErr
+}
+
+func (f *fakeUserRepository) IsActive(ctx context.Context, id int) (bool, error) {
+	f.activeID = id
+	if f.activeErr != nil {
+		return false, f.activeErr
+	}
+	return !f.inactive, nil
 }
 
 func novoHandlerDeTeste(t *testing.T, repo *fakeUserRepository) http.Handler {

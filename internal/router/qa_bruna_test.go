@@ -92,26 +92,83 @@ func qaAtivo(t *testing.T, pool *pgxpool.Pool, email string) bool {
 	return ativo
 }
 
+func qaIDPorEmail(t *testing.T, pool *pgxpool.Pool, email string) int {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var id int
+	if err := pool.QueryRow(ctx, "SELECT id FROM users WHERE email=$1", email).Scan(&id); err != nil {
+		t.Fatalf("lendo id de %s: %v", email, err)
+	}
+	return id
+}
+
+// DeleteUser anonimiza o e-mail (excluido+<id>@invalid); o soft-delete e
+// conferido pelo id e a limpeza tambem precisa ser por id.
+func qaAtivoPorID(t *testing.T, pool *pgxpool.Pool, id int) bool {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var ativo bool
+	if err := pool.QueryRow(ctx, "SELECT active FROM users WHERE id=$1", id).Scan(&ativo); err != nil {
+		t.Fatalf("lendo active do id %d: %v", id, err)
+	}
+	return ativo
+}
+
+func qaLimparUsuarioPorID(t *testing.T, pool *pgxpool.Pool, id int) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := pool.Exec(ctx, "DELETE FROM users WHERE id=$1", id); err != nil {
+		t.Logf("limpeza do id %d: %v", id, err)
+	}
+}
+
 func TestQA_Banco_DeleteMeFluxoCompleto(t *testing.T) {
 	h, pool := qaAmbiente(t)
 	email := qaRegistrar(t, h, "qa.delete")
 	t.Cleanup(func() { limparUsuarioDeFiacao(t, pool, email) })
 	token := qaTokenDe(t, h, email)
+	id := qaIDPorEmail(t, pool, email)
+	t.Cleanup(func() { qaLimparUsuarioPorID(t, pool, id) })
 
-	if w := qaReq(t, h, http.MethodDelete, "/api/v1/users/me", token, ""); w.Code != http.StatusNoContent {
+	// Contrato de b9ed195: DELETE /me exige a senha no corpo.
+	if w := qaReq(t, h, http.MethodDelete, "/api/v1/users/me", token, `{"password":"senha12345"}`); w.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /me valido: status=%d esperado 204 corpo=%s", w.Code, w.Body.String())
 	}
-	if qaAtivo(t, pool, email) {
+	if qaAtivoPorID(t, pool, id) {
 		t.Errorf("apos DELETE, active deveria ser false no banco")
 	}
 	if code, body := qaLogin(t, h, email, "senha12345"); code != http.StatusUnauthorized {
 		t.Errorf("login apos delete: status=%d esperado 401 corpo=%s", code, body)
 	}
-	if w := qaReq(t, h, http.MethodPut, "/api/v1/users/me", token, `{"name":"QA Bruna","email":"`+email+`","phone":"11999998888"}`); w.Code != http.StatusNotFound {
-		t.Errorf("PUT /me com token de usuario deletado: status=%d esperado 404 corpo=%s", w.Code, w.Body.String())
+	// Depois do soft-delete o Authentication barra o token (IsActive=false):
+	// as rotas protegidas respondem 401 antes de chegar ao handler.
+	if w := qaReq(t, h, http.MethodPut, "/api/v1/users/me", token, `{"name":"QA Bruna","email":"`+email+`","phone":"11999998888"}`); w.Code != http.StatusUnauthorized {
+		t.Errorf("PUT /me com token de usuario deletado: status=%d esperado 401 (token invalidado pelo soft-delete) corpo=%s", w.Code, w.Body.String())
 	}
-	if w := qaReq(t, h, http.MethodDelete, "/api/v1/users/me", token, ""); w.Code != http.StatusNotFound {
-		t.Errorf("segundo DELETE /me: status=%d esperado 404 (usuario ja inativo/nao encontrado), obtido corpo=%s", w.Code, w.Body.String())
+	if w := qaReq(t, h, http.MethodDelete, "/api/v1/users/me", token, `{"password":"senha12345"}`); w.Code != http.StatusUnauthorized {
+		t.Errorf("segundo DELETE /me: status=%d esperado 401 (token invalidado pelo soft-delete), obtido corpo=%s", w.Code, w.Body.String())
+	}
+}
+
+// DELETE /me com senha errada (403) nao pode inativar a conta.
+func TestQA_Banco_DeleteMeSenhaErrada403(t *testing.T) {
+	h, pool := qaAmbiente(t)
+	email := qaRegistrar(t, h, "qa.delete.senha")
+	t.Cleanup(func() { limparUsuarioDeFiacao(t, pool, email) })
+	token := qaTokenDe(t, h, email)
+
+	w := qaReq(t, h, http.MethodDelete, "/api/v1/users/me", token, `{"password":"senha-errada"}`)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("DELETE senha errada: status=%d esperado 403 corpo=%s", w.Code, w.Body.String())
+	}
+	if !qaAtivo(t, pool, email) {
+		t.Errorf("senha errada inativou a conta no banco")
+	}
+	if code, body := qaLogin(t, h, email, "senha12345"); code != http.StatusOK {
+		t.Errorf("login apos tentativa com senha errada: status=%d esperado 200 corpo=%s", code, body)
 	}
 }
 

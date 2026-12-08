@@ -100,7 +100,9 @@ func assert429(t *testing.T, w *httptest.ResponseRecorder, tetoSegundos int) {
 
 // TestRateLimit_EstouraCotaDoIP cobre o 429, o envelope e o Retry-After.
 func TestRateLimit_EstouraCotaDoIP(t *testing.T) {
-	h := handlerComCota(t, "60", "1", "60", "1")
+	// perMin=1: a reposição (1 token/min) é lenta o bastante para o teste não
+	// flakear quando a requisição demora (build com -race, CI lento).
+	h := handlerComCota(t, "1", "1", "60", "1")
 
 	var bloqueadas, passaram int
 	for i := 0; i < 5; i++ {
@@ -108,7 +110,7 @@ func TestRateLimit_EstouraCotaDoIP(t *testing.T) {
 		switch w.Code {
 		case http.StatusTooManyRequests:
 			bloqueadas++
-			assert429(t, w, 3)
+			assert429(t, w, 60)
 		default:
 			passaram++
 		}
@@ -153,7 +155,7 @@ func TestRateLimit_DoisIPsNaoColapsam(t *testing.T) {
 // TestRateLimit_XFFForjadoComPeerPublicoEIgnorado e o teste do ataque de burla:
 // com TRUSTED_PROXIES vazio, o XFF do cliente não pode trocar de balde.
 func TestRateLimit_XFFForjadoComPeerPublicoEIgnorado(t *testing.T) {
-	h := handlerComCota(t, "60", "1", "600", "100")
+	h := handlerComCota(t, "1", "1", "600", "100")
 
 	var bloqueadas int
 	for i := 0; i < 5; i++ {
@@ -170,7 +172,7 @@ func TestRateLimit_XFFForjadoComPeerPublicoEIgnorado(t *testing.T) {
 // TestRateLimit_CotaPorEmailIndependeDoIP fecha o buraco do oráculo (S2): o
 // mesmo e-mail de IP diferente continua com cota própria.
 func TestRateLimit_CotaPorEmailIndependeDoIP(t *testing.T) {
-	h := handlerComCota(t, "600", "100", "60", "1")
+	h := handlerComCota(t, "600", "100", "1", "1")
 
 	email := emailDeFiacao(t, "rl.email")
 	w1 := postRegistro(t, h, "203.0.113.7:4321", "", email)
@@ -178,7 +180,7 @@ func TestRateLimit_CotaPorEmailIndependeDoIP(t *testing.T) {
 		t.Fatal("primeira requisição do e-mail já levou 429")
 	}
 	w2 := postRegistro(t, h, "198.51.100.9:4321", "", email)
-	assert429(t, w2, 3)
+	assert429(t, w2, 60)
 }
 
 func postRegistroChunked(t *testing.T, h http.Handler, remoteAddr, email string) *httptest.ResponseRecorder {
@@ -199,7 +201,8 @@ func postRegistroChunked(t *testing.T, h http.Handler, remoteAddr, email string)
 // ContentLength < 0 (chunked) pulava o balde de e-mail: o middleware precisa ler
 // o corpo ate o teto e restaura-lo, sem perder o 413 do handler.
 func TestRateLimit_ChunkedNaoEvitaCotaDeEmail(t *testing.T) {
-	h := handlerComCota(t, "600", "100", "60", "1")
+	// perMin=1 evita que o token de e-mail reponha entre as duas requisições.
+	h := handlerComCota(t, "600", "100", "1", "1")
 
 	email := emailDeFiacao(t, "rl.chunk")
 	w1 := postRegistroChunked(t, h, "203.0.113.7:4321", email)
@@ -212,5 +215,53 @@ func TestRateLimit_ChunkedNaoEvitaCotaDeEmail(t *testing.T) {
 	}
 
 	w2 := postRegistroChunked(t, h, "198.51.100.9:4321", email)
-	assert429(t, w2, 3)
+	assert429(t, w2, 60)
+}
+
+// Integração do RateLimitUser (commit 70965e5): confirma a fiação real do
+// router em PUT e DELETE /api/v1/users/me. Os corpos não levam e-mail, então o
+// único balde que pode estourar é o do usuário autenticado (5/min, burst 3) —
+// IP e e-mail estão com cota alta via handlerComCota.
+func TestRateLimitUser_IntegracaoPutEDelete(t *testing.T) {
+	h := handlerComCota(t, "1000000", "1000000", "5", "3")
+
+	casos := []struct {
+		nome    string
+		metodo  string
+		corpo   string
+		okCodes []int
+	}{
+		{
+			nome:    "PUT /me",
+			metodo:  http.MethodPut,
+			corpo:   `{"name":"QA Rate"}`,
+			okCodes: []int{http.StatusUnprocessableEntity},
+		},
+		{
+			nome:    "DELETE /me",
+			metodo:  http.MethodDelete,
+			corpo:   `{"password":"senha-errada"}`,
+			okCodes: []int{http.StatusForbidden},
+		},
+	}
+
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			email := qaRegistrar(t, h, "rl.user")
+			token := qaTokenDe(t, h, email)
+
+			for i := 1; i <= 3; i++ {
+				w := qaReq(t, h, c.metodo, "/api/v1/users/me", token, c.corpo)
+				if w.Code == http.StatusTooManyRequests {
+					t.Fatalf("requisição %d levou 429 antes de estourar o burst; corpo=%s", i, w.Body.String())
+				}
+				if w.Code != c.okCodes[0] {
+					t.Fatalf("requisição %d: status=%d esperado %d; corpo=%s", i, w.Code, c.okCodes[0], w.Body.String())
+				}
+			}
+
+			w := qaReq(t, h, c.metodo, "/api/v1/users/me", token, c.corpo)
+			assert429(t, w, 12)
+		})
+	}
 }

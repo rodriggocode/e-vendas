@@ -41,16 +41,17 @@ func TestQA_Banco_GetMeFluxoCompleto(t *testing.T) {
 		t.Errorf("GET /me token invalido: status=%d esperado 401 corpo=%s", w.Code, w.Body.String())
 	}
 
-	// 3) Deleta a conta (204) e o mesmo token nao enxerga mais o perfil (404).
-	if w := qaReq(t, h, http.MethodDelete, "/api/v1/users/me", token, ""); w.Code != http.StatusNoContent {
+	// 3) Deleta a conta (204, exige a senha) e o token deixa de valer: o
+	//    Authentication (IsActive) responde 401 antes do handler.
+	if w := qaReq(t, h, http.MethodDelete, "/api/v1/users/me", token, `{"password":"senha12345"}`); w.Code != http.StatusNoContent {
 		t.Fatalf("DELETE /me: status=%d esperado 204 corpo=%s", w.Code, w.Body.String())
 	}
-	if w := qaReq(t, h, http.MethodGet, "/api/v1/users/me", token, ""); w.Code != http.StatusNotFound {
-		t.Errorf("GET /me apos delete: status=%d esperado 404 corpo=%s", w.Code, w.Body.String())
+	if w := qaReq(t, h, http.MethodGet, "/api/v1/users/me", token, ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("GET /me apos delete: status=%d esperado 401 (token invalidado pelo soft-delete) corpo=%s", w.Code, w.Body.String())
 	}
-	// 4) Regressao F2 corrigida localmente: segundo DELETE tambem e 404.
-	if w := qaReq(t, h, http.MethodDelete, "/api/v1/users/me", token, ""); w.Code != http.StatusNotFound {
-		t.Errorf("segundo DELETE /me: status=%d esperado 404 corpo=%s", w.Code, w.Body.String())
+	// 4) Regressao F2: segundo DELETE tambem e 401 pelo mesmo motivo.
+	if w := qaReq(t, h, http.MethodDelete, "/api/v1/users/me", token, `{"password":"senha12345"}`); w.Code != http.StatusUnauthorized {
+		t.Errorf("segundo DELETE /me: status=%d esperado 401 corpo=%s", w.Code, w.Body.String())
 	}
 }
 

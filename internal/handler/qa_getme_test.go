@@ -19,7 +19,7 @@ import (
 
 func qaMuxGetMe(repo *fakeUserRepository) http.Handler {
 	h := NewUserHandler(usecase.NewUserUsecase(repo))
-	auth := middleware.Authentication(qaSecret)
+	auth := middleware.Authentication(qaSecret, repo)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/users/me", auth(h.GetMe))
 	return mux
@@ -125,5 +125,34 @@ func TestQA_UserByID_UsecaseIDInvalido404(t *testing.T) {
 		if !errors.Is(err, domain.ErrNotFound) {
 			t.Errorf("UserByID(%d): err = %v, esperado ErrNotFound", id, err)
 		}
+	}
+}
+
+// Contrato atual do Authentication (b9ed195): usuário inativo (soft-delete) é
+// barrado no middleware com 401, antes de chegar ao handler. Cobre o fluxo
+// real de "token válido de usuário deletado".
+func TestQA_GetMe_TokenDeUsuarioInativoRecebe401NoMiddleware(t *testing.T) {
+	repo := &fakeUserRepository{inactive: true}
+	h := qaMuxGetMe(repo)
+
+	_, rec := qaDo(t, h, http.MethodGet, "/api/v1/users/me", qaToken(t, 7), "")
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, esperado 401 (inativo barrado pelo middleware); corpo: %s", rec.Code, rec.Body.String())
+	}
+	if repo.byID != 0 {
+		t.Errorf("handler foi chamado para usuário inativo, byID=%d", repo.byID)
+	}
+}
+
+// Falha do repositório ao checar 'active' também fecha com 401 (fail-closed).
+func TestQA_GetMe_ErroNoActiveChecker401(t *testing.T) {
+	repo := &fakeUserRepository{activeErr: errors.New("db down")}
+	h := qaMuxGetMe(repo)
+
+	_, rec := qaDo(t, h, http.MethodGet, "/api/v1/users/me", qaToken(t, 7), "")
+
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, esperado 401 (fail-closed); corpo: %s", rec.Code, rec.Body.String())
 	}
 }

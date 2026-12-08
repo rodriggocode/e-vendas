@@ -11,11 +11,16 @@ import (
 )
 
 type fakeUserRepository struct {
-	created     domain.User
-	id          int
-	err         error
-	called      bool
-	receivedCtx context.Context
+	created         domain.User
+	id              int
+	err             error
+	called          bool
+	receivedCtx     context.Context
+	current         domain.User
+	passwordHash    string
+	passwordHashErr error
+	updateCalled    bool
+	deleteCalled    bool
 }
 
 func (f *fakeUserRepository) CreateUser(ctx context.Context, user domain.User) (int, error) {
@@ -30,15 +35,24 @@ func (f *fakeUserRepository) GetUsers(ctx context.Context) ([]domain.User, error
 }
 
 func (f *fakeUserRepository) UpdateUser(ctx context.Context, id int, name, email, phone string) (domain.User, error) {
+	f.updateCalled = true
 	return domain.User{ID: id, Name: name, Email: email, Phone: phone, Active: true}, nil
 }
 
 func (f *fakeUserRepository) DeleteUser(ctx context.Context, id int) error {
+	f.deleteCalled = true
 	return nil
 }
 
 func (f *fakeUserRepository) UserByID(ctx context.Context, id int) (domain.User, error) {
+	if f.current.ID != 0 {
+		return f.current, nil
+	}
 	return domain.User{ID: id, Name: "QA", Email: "qa@example.com", Active: true}, nil
+}
+
+func (f *fakeUserRepository) PasswordHashByID(ctx context.Context, id int) (string, error) {
+	return f.passwordHash, f.passwordHashErr
 }
 
 func TestCreateUser_HashesSenhaAntesDeSalvar(t *testing.T) {
@@ -201,5 +215,93 @@ func TestOnlyDigits(t *testing.T) {
 		if got := onlyDigits(entrada); got != esperado {
 			t.Errorf("onlyDigits(%q) = %q, esperado %q", entrada, got, esperado)
 		}
+	}
+}
+
+func hashDeSenha(t *testing.T, senha string) string {
+	t.Helper()
+	hash, err := security.HashPassword(senha)
+	if err != nil {
+		t.Fatalf("gerando hash de teste: %v", err)
+	}
+	return string(hash)
+}
+
+// Regressão (b9ed195): trocar o e-mail exige a senha atual correta.
+func TestUpdateUser_TrocaDeEmailExigeSenhaAtual(t *testing.T) {
+	repo := &fakeUserRepository{
+		current:      domain.User{ID: 7, Name: "QA", Email: "antigo@example.com", Active: true},
+		passwordHash: hashDeSenha(t, "senha12345"),
+	}
+	uc := NewUserUsecase(repo)
+
+	_, err := uc.UpdateUser(context.Background(), 7, "QA", "novo@example.com", "", "senha-errada")
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("senha errada: err = %v, esperado ErrInvalidCredentials", err)
+	}
+	if repo.updateCalled {
+		t.Error("UpdateUser chamou o repositório mesmo com senha atual incorreta")
+	}
+
+	if _, err := uc.UpdateUser(context.Background(), 7, "QA", "novo@example.com", "", "senha12345"); err != nil {
+		t.Fatalf("senha correta: %v", err)
+	}
+	if !repo.updateCalled {
+		t.Error("UpdateUser não chamou o repositório com a senha correta")
+	}
+}
+
+// Manter o mesmo e-mail (mesmo que em caixa diferente) não deve exigir senha.
+func TestUpdateUser_MesmoEmailNaoExigeSenhaAtual(t *testing.T) {
+	repo := &fakeUserRepository{
+		current: domain.User{ID: 7, Name: "QA", Email: "qa@example.com", Active: true},
+		// passwordHash vazio: se o usecase consultar, CheckPassword falha e o teste quebra.
+	}
+	uc := NewUserUsecase(repo)
+
+	if _, err := uc.UpdateUser(context.Background(), 7, "QA Novo", "QA@example.com", "11999998888", ""); err != nil {
+		t.Fatalf("mesmo e-mail sem senha atual: %v", err)
+	}
+	if !repo.updateCalled {
+		t.Error("UpdateUser não chamou o repositório")
+	}
+}
+
+func TestDeleteUser_SenhaIncorretaNaoDeleta(t *testing.T) {
+	repo := &fakeUserRepository{passwordHash: hashDeSenha(t, "senha12345")}
+	uc := NewUserUsecase(repo)
+
+	err := uc.DeleteUser(context.Background(), 7, "senha-errada")
+	if !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("err = %v, esperado ErrInvalidCredentials", err)
+	}
+	if repo.deleteCalled {
+		t.Error("DeleteUser chamou o repositório com senha incorreta")
+	}
+}
+
+func TestDeleteUser_SenhaCorretaDeleta(t *testing.T) {
+	repo := &fakeUserRepository{passwordHash: hashDeSenha(t, "senha12345")}
+	uc := NewUserUsecase(repo)
+
+	if err := uc.DeleteUser(context.Background(), 7, "senha12345"); err != nil {
+		t.Fatalf("senha correta: %v", err)
+	}
+	if !repo.deleteCalled {
+		t.Error("DeleteUser não chamou o repositório")
+	}
+}
+
+func TestDeleteUser_IDInvalidoNaoConsultaHash(t *testing.T) {
+	repo := &fakeUserRepository{}
+	uc := NewUserUsecase(repo)
+
+	for _, id := range []int{0, -1} {
+		if err := uc.DeleteUser(context.Background(), id, "senha12345"); !errors.Is(err, domain.ErrNotFound) {
+			t.Errorf("DeleteUser(%d): err = %v, esperado ErrNotFound", id, err)
+		}
+	}
+	if repo.deleteCalled {
+		t.Error("DeleteUser chamou o repositório com id inválido")
 	}
 }
