@@ -11,6 +11,7 @@ import (
 	"log"
 	"mime"
 	"net/http"
+	"strconv"
 )
 
 type userHandler struct {
@@ -319,6 +320,40 @@ func (us *userHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 			"not_found",
 			"usuario nao encontrado",
 		)
+		return
+	}
+
+	responses.JSON(w, http.StatusOK, UserResponse{
+		ID:              user.ID,
+		Name:            user.Name,
+		Email:           user.Email,
+		Phone:           user.Phone,
+		Active:          user.Active,
+		IsPlatformAdmin: user.IsPlatformAdmin,
+		EmailVerifiedAt: user.EmailVerifiedAt,
+		CreatedAt:       user.CreatedAt,
+		UpdatedAt:       user.UpdatedAt,
+	})
+}
+
+func(us *userHandler) GetUserByID (w http.ResponseWriter, r *http.Request){
+
+	id, err := strconv.Atoi(r.PathValue("id"))
+	
+	if err != nil || id <= 0 {
+		responses.ResponseError(w, http.StatusBadRequest, "invalid_id", "id inválido")
+		return
+	}
+	
+	user, err := us.userCase.UserByID(r.Context(), id)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			responses.ResponseError(w, http.StatusNotFound, "not_found", "usuário não encontrado")
+			return
+		}
+
+		log.Println(err)
+		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
 
