@@ -2,7 +2,6 @@ package postgres
 
 import (
 	"context"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -11,7 +10,7 @@ import (
 func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	cfg, err := pgxpool.ParseConfig(databaseURL)
 	if err != nil {
-		return nil, fmt.Errorf("Parse database url: %w", err)
+		return nil, erroDB(ctx, "postgres.parse_config", err)
 	}
 
 	// Isolamento padrao READ COMMITTED (o do pool) é premissa do
@@ -27,7 +26,7 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("Create pgx pool: %w", err)
+		return nil, erroDB(ctx, "postgres.new_pool", err)
 	}
 
 	pingCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -35,7 +34,7 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 
 	if err := pool.Ping(pingCtx); err != nil {
 		pool.Close()
-		return nil, fmt.Errorf("Ping postgres %w", err)
+		return nil, erroDB(ctx, "postgres.ping", err)
 	}
 
 	return pool, nil

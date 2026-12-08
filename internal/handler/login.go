@@ -101,6 +101,7 @@ func (h *LoginHandler) Login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		logErroInterno(r.Context(), "users.login", err, 0)
 		responses.ResponseError(
 			w,
 			http.StatusInternalServerError,

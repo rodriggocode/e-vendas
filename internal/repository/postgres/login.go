@@ -4,7 +4,6 @@ import (
 	"context"
 	"e-vendas/internal/domain"
 	"errors"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -37,7 +36,7 @@ func (repo *LoginRepository) Login(ctx context.Context, email string) (domain.Us
 		if errors.Is(err, pgx.ErrNoRows) {
 			return domain.User{}, domain.ErrNotFound
 		}
-		return domain.User{}, fmt.Errorf("buscando usuário para login: %w", err)
+		return domain.User{}, erroDB(ctx, "users.login", err)
 	}
 
 	return user, nil

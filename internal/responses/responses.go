@@ -2,7 +2,8 @@ package responses
 
 import (
 	"encoding/json"
-	"log"
+	"fmt"
+	"log/slog"
 	"net/http"
 )
 
@@ -22,7 +23,7 @@ func JSON(w http.ResponseWriter, statusCode int, data any) {
 
 	if data != nil {
 		if err := json.NewEncoder(w).Encode(data); err != nil {
-			log.Println("Erro ao gerar JSON", err)
+			slog.Error("erro ao gerar JSON", "erro_tipo", fmt.Sprintf("%T", err))
 		}
 	}
 }

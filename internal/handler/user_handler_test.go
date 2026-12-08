@@ -1,9 +1,11 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -419,6 +421,38 @@ func TestRegister_CorpoGrandeRetorna413(t *testing.T) {
 
 	if w.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, esperado 413; corpo: %s", w.Code, w.Body.String())
+	}
+}
+
+// DEV-54: em erro interno, o log do handler não pode conter a mensagem do
+// erro de baixo nível (que pode trazer parâmetros da query), nem a resposta
+// ao cliente. O log guarda apenas op e tipo classificado do erro.
+func TestRegister_ErroInternoNaoVazaParametrosNoLog(t *testing.T) {
+	var buf bytes.Buffer
+	anterior := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, nil)))
+	t.Cleanup(func() { slog.SetDefault(anterior) })
+
+	hashSentinela := "$2a$10$hash-sentinel-nao-deve-vazar-dev54"
+	repo := &fakeUserRepository{err: errors.New("INSERT INTO users falhou com " + hashSentinela + " e segredo.dev54@example.com")}
+	h := novoHandlerDeTeste(t, repo)
+
+	w := fazerRequest(t, h, http.MethodPost, `{"name":"João","email":"joao@example.com","password":"senha12345"}`)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, esperado 500; corpo: %s", w.Code, w.Body.String())
+	}
+
+	for _, segredo := range []string{hashSentinela, "segredo.dev54@example.com", "INSERT INTO users falhou"} {
+		if strings.Contains(buf.String(), segredo) {
+			t.Errorf("log vazou %q: %s", segredo, buf.String())
+		}
+		if strings.Contains(w.Body.String(), segredo) {
+			t.Errorf("resposta vazou %q: %s", segredo, w.Body.String())
+		}
+	}
+	if !strings.Contains(buf.String(), "users.create") {
+		t.Errorf("log deveria conter a operação: %s", buf.String())
 	}
 }
 

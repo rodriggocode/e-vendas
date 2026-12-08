@@ -4,7 +4,6 @@ import (
 	"context"
 	"e-vendas/internal/domain"
 	"errors"
-	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -45,7 +44,7 @@ func (repo *UserRepository) CreateUser(ctx context.Context, user domain.User) (i
 				return 0, &domain.ValidationError{Message: "um campo excede o tamanho máximo permitido"}
 			}
 		}
-		return 0, fmt.Errorf("criando usuário: %w", err)
+		return 0, erroDB(ctx, "users.create", err)
 	}
 
 	return id, nil
@@ -68,12 +67,17 @@ func (repo *UserRepository) GetUsers(ctx context.Context) ([]domain.User, error)
 
 	rows, err := repo.db.Query(ctx, query)
 	if err != nil {
-		return nil, fmt.Errorf("get all users: %w", err)
+		return nil, erroDB(ctx, "users.get_all", err)
 	}
 
 	defer rows.Close()
 
-	return pgx.CollectRows(rows, pgx.RowToStructByNameLax[domain.User])
+	users, err := pgx.CollectRows(rows, pgx.RowToStructByNameLax[domain.User])
+	if err != nil {
+		return nil, erroDB(ctx, "users.get_all", err)
+	}
+
+	return users, nil
 }
 
 func (repo *UserRepository) UpdateUser(ctx context.Context, id int, name, email, phone string) (domain.User, error) {
@@ -115,7 +119,7 @@ func (repo *UserRepository) UpdateUser(ctx context.Context, id int, name, email,
 			}
 		}
 
-		return domain.User{}, fmt.Errorf("atualizado  usuario: %w", err)
+		return domain.User{}, erroDB(ctx, "users.update", err)
 	}
 
 	return user, nil
@@ -134,7 +138,7 @@ func (repo *UserRepository) IsActiveAdmin(ctx context.Context, id int) (bool, er
 			return false, nil
 		}
 
-		return false, fmt.Errorf("verificando admin: %w", err)
+		return false, erroDB(ctx, "users.is_active_admin", err)
 	}
 
 	return ok, nil
@@ -148,7 +152,7 @@ func (repo *UserRepository) IsActive(ctx context.Context, id int) (bool, error) 
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
 		}
-		return false, fmt.Errorf("verificando usuário ativo: %w", err)
+		return false, erroDB(ctx, "users.is_active", err)
 	}
 
 	return active, nil
@@ -168,7 +172,7 @@ func (repo *UserRepository) DeleteUser(ctx context.Context, id int) error {
 
 	tag, err := repo.db.Exec(ctx, sql, id)
 	if err != nil {
-		return fmt.Errorf("anonimizando o usuario: %w", err)
+		return erroDB(ctx, "users.delete", err)
 	}
 
 	if tag.RowsAffected() == 0 {
@@ -204,7 +208,7 @@ func (repo *UserRepository) UserByID(ctx context.Context, id int) (domain.User, 
 			return domain.User{}, domain.ErrNotFound
 		}
 
-		return domain.User{}, fmt.Errorf("buscando usuario por id: %w", err)
+		return domain.User{}, erroDB(ctx, "users.by_id", err)
 	}
 	return user, nil
 }
@@ -219,7 +223,7 @@ func (repo *UserRepository) PasswordHash(ctx context.Context, id int) (string, e
 			return "", domain.ErrNotFound
 		}
 
-		return "", fmt.Errorf("buscando hah da senha: %w", err)
+		return "", erroDB(ctx, "users.password_hash", err)
 	}
 
 	return hash, nil
@@ -239,7 +243,7 @@ func (repo *UserRepository) PasswordHashByID(ctx context.Context, id int) (strin
 			return "", domain.ErrNotFound
 		}
 
-		return "", fmt.Errorf("buscando hash da senha: %w", err)
+		return "", erroDB(ctx, "users.password_hash_by_id", err)
 	}
 
 	return hash, nil

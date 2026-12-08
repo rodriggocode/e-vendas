@@ -177,3 +177,36 @@ func TestCreateUser_NomeAcimaDoLimiteDaColunaRetornaValidacao(t *testing.T) {
 		t.Errorf("registros gravados = %d, esperado 0", existentes)
 	}
 }
+
+// DEV-54: falha de banco ao inserir usuário não pode expor os parâmetros
+// enviados (nome, e-mail, telefone, hash) no erro retornado.
+func TestCreateUser_ErroDeBancoNaoExposParametros(t *testing.T) {
+	pool := novaPoolDeTeste(t)
+	repo := NewUserRepository(pool)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	hashSentinela := "$2a$10$hash-sentinel-nao-deve-vazar-dev54"
+	emailSentinela := emailUnico(t)
+	user := domain.User{
+		Name:         "Nome Sentinela Dev54",
+		Email:        emailSentinela,
+		Phone:        "11999990000",
+		PasswordHash: hashSentinela,
+	}
+
+	_, err := repo.CreateUser(ctx, user)
+	if err == nil {
+		t.Fatal("CreateUser com contexto cancelado deveria falhar")
+	}
+
+	for _, segredo := range []string{hashSentinela, emailSentinela, user.Name, user.Phone, "INSERT INTO users"} {
+		if strings.Contains(err.Error(), segredo) {
+			t.Errorf("erro vazou %q: %v", segredo, err)
+		}
+	}
+	if !errors.Is(err, domain.ErrDB) && !errors.Is(err, context.Canceled) {
+		t.Errorf("erro = %v, esperado domain.ErrDB ou context.Canceled sanitizado", err)
+	}
+}

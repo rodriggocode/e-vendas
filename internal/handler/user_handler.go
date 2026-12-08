@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"mime"
 	"net/http"
 	"strconv"
@@ -69,7 +68,7 @@ func (us *userHandler) Register(w http.ResponseWriter, r *http.Request) {
 			responses.ResponseError(w, http.StatusConflict, "conflict", "e-mail já cadastrado")
 			return
 		}
-		log.Println(err)
+		logErroInterno(r.Context(), "users.create", err, 0)
 		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
@@ -88,7 +87,8 @@ func (us *userHandler) GetUsers(w http.ResponseWriter, r *http.Request) {
 	users, err := us.userCase.GetUsers(r.Context())
 
 	if err != nil {
-		log.Println(err)
+		userID, _ := middleware.UserIDFromContext(r.Context())
+		logErroInterno(r.Context(), "users.get_all", err, userID)
 		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
@@ -205,7 +205,7 @@ func (us *userHandler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, usecase.ErrInvalidCredentials):
 			responses.ResponseError(w, http.StatusForbidden, "invalid_password", "senha atual incorreta")
 		default:
-			log.Println(err)
+			logErroInterno(r.Context(), "users.update", err, id)
 			responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		}
 		return
@@ -266,7 +266,7 @@ func (us *userHandler) DeleteMe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		log.Println(err)
+		logErroInterno(r.Context(), "users.delete", err, id)
 		responses.ResponseError(
 			w,
 			http.StatusInternalServerError,
@@ -307,7 +307,7 @@ func (us *userHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		log.Println(err)
+		logErroInterno(r.Context(), "users.get_me", err, id)
 		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 
 		return
@@ -336,15 +336,15 @@ func (us *userHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func(us *userHandler) GetUserByID (w http.ResponseWriter, r *http.Request){
+func (us *userHandler) GetUserByID(w http.ResponseWriter, r *http.Request) {
 
 	id, err := strconv.Atoi(r.PathValue("id"))
-	
+
 	if err != nil || id <= 0 {
 		responses.ResponseError(w, http.StatusBadRequest, "invalid_id", "id inválido")
 		return
 	}
-	
+
 	user, err := us.userCase.UserByID(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
@@ -352,7 +352,7 @@ func(us *userHandler) GetUserByID (w http.ResponseWriter, r *http.Request){
 			return
 		}
 
-		log.Println(err)
+		logErroInterno(r.Context(), "users.get_by_id", err, id)
 		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}

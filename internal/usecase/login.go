@@ -36,7 +36,15 @@ func (us *LoginUseCase) Login(ctx context.Context, email, password string) (doma
 			_ = security.CheckPassword(string(dummyHash), password)
 			return domain.User{}, "", ErrInvalidCredentials
 		}
-		return domain.User{}, "", fmt.Errorf("buscar usuário para login: %w", err)
+		// Segunda barreira (DEV-54): o repositório já sanitiza, mas erro
+		// desconhecido nunca é encadeado daqui para cima — ele pode conter
+		// parâmetros da query. Sentinelas seguras são preservadas como estão.
+		if errors.Is(err, domain.ErrDB) ||
+			errors.Is(err, context.Canceled) ||
+			errors.Is(err, context.DeadlineExceeded) {
+			return domain.User{}, "", err
+		}
+		return domain.User{}, "", fmt.Errorf("users.login: %w", domain.ErrDB)
 	}
 
 	err = security.CheckPassword(user.PasswordHash, password)
