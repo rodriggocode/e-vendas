@@ -2,10 +2,14 @@ package middleware
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+
+	"e-vendas/internal/domain"
 	"e-vendas/internal/responses"
 	"e-vendas/internal/security"
-	"log"
-	"net/http"
 )
 
 type ctxKey struct{}
@@ -25,11 +29,30 @@ func UserIDFromContext(ctx context.Context) (int, bool) {
 	return id, ok && id > 0
 }
 
-func Logger(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		log.Printf("\n %s %s %s", r.Method, r.RequestURI, r.Host)
-		next(w, r)
+// logErroInterno registra a falha com campos seguros (operação, tipo
+// classificado e id do usuário), sem nunca logar err.Error() — a mensagem
+// de baixo nível pode conter parâmetros da query.
+func logErroInterno(ctx context.Context, op string, err error, userID int) {
+	tipo := fmt.Sprintf("%T", err)
+	switch {
+	case errors.Is(err, domain.ErrDB):
+		tipo = "db"
+	case errors.Is(err, context.Canceled):
+		tipo = "context_canceled"
+	case errors.Is(err, context.DeadlineExceeded):
+		tipo = "context_deadline_exceeded"
 	}
+
+	attrs := []any{"op", op}
+	if rid, ok := RequestIDFromContext(ctx); ok {
+		attrs = append(attrs, "request_id", rid)
+	}
+	attrs = append(attrs, "erro_tipo", tipo)
+	if userID > 0 {
+		attrs = append(attrs, "user_id", userID)
+	}
+
+	slog.ErrorContext(ctx, "erro interno", attrs...)
 }
 
 func Authentication(secretKey []byte, checker ActiveChecker) func(http.HandlerFunc) http.HandlerFunc {
@@ -48,7 +71,7 @@ func Authentication(secretKey []byte, checker ActiveChecker) func(http.HandlerFu
 
 			active, err := checker.IsActive(r.Context(), id)
 			if err != nil {
-				log.Println(err)
+				logErroInterno(r.Context(), "users.is_active", err, id)
 				responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
 
 				return
@@ -57,6 +80,12 @@ func Authentication(secretKey []byte, checker ActiveChecker) func(http.HandlerFu
 			if !active {
 				responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
 				return
+			}
+
+			// Grava no holder do AccessLog (se o RequestID estiver na cadeia)
+			// para o log da requisição sair com o user_id.
+			if info, ok := r.Context().Value(accessInfoCtxKey{}).(*accessInfo); ok && info != nil {
+				info.userID = id
 			}
 
 			ctx := context.WithValue(r.Context(), ctxKey{}, id)
@@ -86,7 +115,7 @@ func RequireAdmin(checker AdminChecker) func(http.HandlerFunc) http.HandlerFunc 
 
 			isAdmin, err := checker.IsActiveAdmin(r.Context(), id)
 			if err != nil {
-				log.Println(err)
+				logErroInterno(r.Context(), "users.is_active_admin", err, id)
 				responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 				return
 			}

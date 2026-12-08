@@ -7,6 +7,7 @@ import (
 	"e-vendas/internal/router"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,6 +16,10 @@ import (
 )
 
 func main() {
+	// Logs estruturados em JSON (DEV-24): AccessLog, Recover e os erros
+	// internos dos handlers saem como campos, não texto solto.
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatal(err)

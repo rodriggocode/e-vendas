@@ -3,6 +3,7 @@ package middleware
 import (
 	"log/slog"
 	"net/http"
+	"runtime/debug"
 	"strings"
 
 	"e-vendas/internal/responses"
@@ -20,7 +21,9 @@ func Recover(next http.Handler) http.Handler {
 				panic(rec) // sinal legítimo do net/http, não é bug
 			}
 			slog.ErrorContext(r.Context(), "panic na requisição",
-				"metodo", r.Method, "caminho", r.URL.Path, "panic", rec)
+				"request_id", valorRequestID(r.Context()),
+				"method", r.Method, "path", r.URL.Path,
+				"erro", rec, "stack", string(debug.Stack()))
 			responses.ResponseError(w, http.StatusInternalServerError,
 				"internal_error", "erro interno")
 		}()

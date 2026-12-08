@@ -11,8 +11,9 @@ import (
 	"net/http"
 )
 
-// Router monta a API. Ordem dos middlewares: recover → headers → CORS → mux;
-// o rate limit fica só na rota de registro, então /healthz nunca leva 429.
+// Router monta a API. Ordem dos middlewares (DEV-24):
+// RequestID → AccessLog → Recover → SecurityHeaders → CORS → mux; o rate
+// limit fica por rota, então /healthz nunca leva 429.
 func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r := http.NewServeMux()
 
@@ -59,5 +60,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	h = middleware.CORS(cfg.CORSOrigins)(h)
 	h = middleware.SecurityHeaders(h)
 	h = middleware.Recover(h)
+	h = middleware.AccessLog(h)
+	h = middleware.RequestID(h)
 	return h
 }
