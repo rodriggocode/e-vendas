@@ -27,6 +27,8 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	limitRegister := middleware.RateLimit(rl, "register")
 	limitLogin := middleware.RateLimit(rl, "login")
 	limitUpadate := middleware.RateLimit(rl, "update-profile")
+	limitDelete := middleware.RateLimit(rl, "delete-account")
+	limitPassword := middleware.RateLimitUser(cfg.RateLimitEmailPerMin, cfg.RateLimitEmailBurst, "password")
 
 	userRepository := postgres.NewUserRepository(db)
 	atuh := middleware.Authentication(cfg.SecretKey, userRepository)
@@ -41,8 +43,8 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("POST /api/v1/auth/register", limitRegister(userHandler.Register))
 	r.HandleFunc("GET /api/v1/users", atuh(admin(userHandler.GetUsers)))
 	r.HandleFunc("POST /api/v1/login", limitLogin(loginHandler.Login))
-	r.HandleFunc("PUT /api/v1/users/me", atuh(limitUpadate(userHandler.UpdateUser)))
-	r.HandleFunc("DELETE /api/v1/users/me", atuh(userHandler.DeleteMe))
+	r.HandleFunc("PUT /api/v1/users/me", atuh(limitUpadate(limitPassword(userHandler.UpdateUser))))
+	r.HandleFunc("DELETE /api/v1/users/me", atuh(limitDelete(limitPassword(userHandler.DeleteMe))))
 	r.HandleFunc("GET /api/v1/users/me", atuh(userHandler.GetMe))
 
 	r.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {

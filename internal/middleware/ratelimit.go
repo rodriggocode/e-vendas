@@ -161,3 +161,25 @@ func clientIP(r *http.Request, trusted []*net.IPNet) string {
 	}
 	return ip.String()
 }
+
+func RateLimitUser(perMin, burst int, scope string) func(http.HandlerFunc) http.HandlerFunc {
+	lim := newLimiter()
+
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			id, ok := UserIDFromContext(r.Context())
+			if !ok {
+				responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token inválido ou ausente")
+				return
+			}
+
+			key := scope + ":user:" + strconv.Itoa(id)
+			if allowed, wait := lim.allow(key, perMin, burst); !allowed {
+				tooMany(w, wait)
+				return
+			}
+
+			next(w, r)
+		}
+	}
+}
