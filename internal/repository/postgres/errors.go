@@ -42,3 +42,8 @@ func erroDB(ctx context.Context, op string, err error) error {
 		return fmt.Errorf("%s: %w", op, domain.ErrDB)
 	}
 }
+
+
+func ErroDB(ctx context.Context, op string, err error) error{
+	return erroDB(ctx, op, err)
+}

@@ -459,7 +459,7 @@ disponíveis.
 4. **Cobrança:** mensalidade fixa, comissão por venda ou plano grátis com limite? Qual valor?
 5. **Cidade e região do piloto:** só a sua cidade no início ou já as vizinhas?
 6. **Entrega:** só as lojas entregando por conta própria, ou parceria com motoboys?
-7. **O comprador tem conta?** No MVP não precisa, mas vale decidir quando entra.
+7. **O comprador tem conta?** Encaminhamento registrado em 2026-12-09 (Linear DEV-75): **não no MVP.** A vitrine — home, busca, página da loja e do produto — é pública e o visitante navega, olha e monta carrinho sem conta; ao finalizar, informa só nome e telefone, sem senha (E-03). Conta do comprador (A-09) fica para a Fase 2, opcional, para salvar endereço e histórico — nunca como portão para ver produtos. Motivos: os links compartilhados no WhatsApp/Instagram e o Google (D-06 a D-08) precisam abrir direto na loja/produto; quem só está olhando ainda não troca e-mail e senha por nada; e coletar dado antes da hora contraria a LGPD (só o necessário). Também não se cria conta automaticamente ao navegar: conta exige credencial e consentimento — o carrinho do visitante fica neste aparelho (E-12). Revisitar quando pagamento dentro da plataforma, favoritos ou recompra em 1 toque virarem prioridade.
 8. **Limites do plano grátis** (número de produtos, fotos por produto), se houver.
 9. **Lista de produtos e conteúdos proibidos.**
 10. **Quem emite nota fiscal** e como isso aparece para o comprador.

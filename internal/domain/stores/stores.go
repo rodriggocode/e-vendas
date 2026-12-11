@@ -1,0 +1,92 @@
+package stores
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+)
+
+// StoreStatus é a situação da loja (coluna stores.status).
+type StoreStatus string
+
+const (
+	StoreStatusPending   StoreStatus = "pending"
+	StoreStatusActive    StoreStatus = "active"
+	StoreStatusSuspended StoreStatus = "suspended"
+	StoreStatusRejected  StoreStatus = "rejected"
+)
+
+// Papéis do vínculo usuário-loja (tabela store_users).
+const (
+	StoreRoleOwner = "owner"
+	StoreRoleStaff = "staff"
+)
+
+// Store espelha a tabela stores (migration 000004).
+// ID é UUID (string); valores monetários ficam em centavos.
+type Store struct {
+	ID                     string          `json:"id"`
+	Name                   string          `json:"name"`
+	Slug                   string          `json:"slug"`
+	Description            string          `json:"description"`
+	WhatsApp               string          `json:"whatsapp"`
+	AddressLine            string          `json:"address_line"`
+	Neighborhood           string          `json:"neighborhood"`
+	City                   string          `json:"city"`
+	State                  string          `json:"state"`
+	LogoURL                string          `json:"logo_url"`
+	OpeningHours           json.RawMessage `json:"opening_hours"`
+	AcceptsPickup          bool            `json:"accepts_pickup"`
+	AcceptsDelivery        bool            `json:"accepts_delivery"`
+	DeliveryFeeCents       int64           `json:"delivery_fee_cents"`
+	MinOrderCents          int64           `json:"min_order_cents"`
+	PrepTimeMin            *int            `json:"prep_time_min"`
+	DeliveryTimeMin        *int            `json:"delivery_time_min"`
+	PixKey                 string          `json:"pix_key"`
+	PaymentInstructions    string          `json:"payment_instructions"`
+	AcceptedPaymentMethods []string        `json:"accepted_payment_methods"`
+	Status                 StoreStatus     `json:"status"`
+	RejectionReason        string          `json:"rejection_reason"`
+	Paused                 bool            `json:"paused"`
+	CreatedAt              time.Time       `json:"created_at"`
+	UpdatedAt              time.Time       `json:"updated_at"`
+}
+
+// StoreMember é o vínculo do usuário com a loja (tabela store_users).
+type StoreMember struct {
+	StoreID   string    `json:"store_id"`
+	UserID    int       `json:"user_id"`
+	Role      string    `json:"role"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+var slugAccents = strings.NewReplacer(
+	"á", "a", "à", "a", "â", "a", "ã", "a", "ä", "a",
+	"é", "e", "è", "e", "ê", "e", "ë", "e",
+	"í", "i", "ì", "i", "î", "i", "ï", "i",
+	"ó", "o", "ò", "o", "ô", "o", "õ", "o", "ö", "o",
+	"ú", "u", "ù", "u", "û", "u", "ü", "u",
+	"ç", "c", "ñ", "n", "ý", "y", "ÿ", "y",
+)
+
+// Slugify gera o endereço da loja a partir do nome:
+// "Lanches da Rita!" -> "lanches-da-rita". Sem unicidade aqui —
+// quem garante slug livre é o repositório/usecase.
+func Slugify(name string) string {
+	normalized := slugAccents.Replace(strings.ToLower(strings.TrimSpace(name)))
+
+	var b strings.Builder
+	hyphen := false
+	for _, r := range normalized {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			hyphen = false
+			continue
+		}
+		if b.Len() > 0 && !hyphen {
+			b.WriteByte('-')
+			hyphen = true
+		}
+	}
+	return strings.TrimSuffix(b.String(), "-")
+}

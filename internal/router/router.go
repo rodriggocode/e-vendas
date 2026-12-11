@@ -7,6 +7,11 @@ import (
 	"e-vendas/internal/repository/postgres"
 	"e-vendas/internal/responses"
 	"e-vendas/internal/usecase"
+
+	storehandler "e-vendas/internal/handler/stores"
+	repositorypostgre "e-vendas/internal/repository/postgres/stores"
+	storeusecase "e-vendas/internal/usecase/stores"
+
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 )
@@ -49,6 +54,144 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/users/me", auth(userHandler.GetMe))
 	r.HandleFunc("GET /api/v1/users/{id}", auth(admin(userHandler.GetUserByID)))
 
+	storeRepository := repositorypostgre.NewStoreRepository(db)
+	storeUsecase := storeusecase.NewStoreUseCase(storeRepository)
+	storeHandler := storehandler.NewStoreHandler(storeUsecase)
+	r.HandleFunc("POST /api/v1/stores", auth(storeHandler.CreateStore))
+	r.HandleFunc("GET /api/v1/me/stores", auth(storeHandler.ListByUser))
+	r.HandleFunc("PUT /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.UpdateStore)))
+	r.HandleFunc("DELETE /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.DeleteStore)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.GetStoreByID)))
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
+	
 	r.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		responses.JSON(w, http.StatusOK, struct {
 			Status string `json:"status"`
@@ -62,5 +205,6 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	h = middleware.Recover(h)
 	h = middleware.AccessLog(h)
 	h = middleware.RequestID(h)
+
 	return h
 }
