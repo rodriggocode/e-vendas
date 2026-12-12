@@ -27,6 +27,13 @@ type Config struct {
 	// CORS fail-closed e proxies confiáveis para X-Forwarded-For.
 	CORSOrigins    []string
 	TrustedProxies []string
+
+	// Resend (e-mail transacional de recuperação de senha) e URL do front
+	// para montar o link de reset. Sem RESEND_KEY o envio falha com erro
+	// interno — nunca "desliga silenciosamente" em produção.
+	ResendAPIKey    string
+	ResendFromEmail string
+	FrontURL        string
 }
 
 // Defaults do rate limit: burst menor que a taxa, para negar rajada.
@@ -86,6 +93,17 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 
+	resendFrom := os.Getenv("RESEND_FROM_EMAIL")
+	if resendFrom == "" {
+		resendFrom = "onboarding@resend.dev"
+	}
+
+	frontURL := os.Getenv("FRONT_URL")
+	if frontURL == "" {
+		frontURL = "http://localhost:5173"
+	}
+	frontURL = strings.TrimRight(frontURL, "/")
+
 	trusted := listaDeEnv("TRUSTED_PROXIES")
 	for _, cidr := range trusted {
 		if _, _, err := net.ParseCIDR(cidr); err != nil {
@@ -103,6 +121,9 @@ func Load() (*Config, error) {
 		CORSOrigins:          listaDeEnv("CORS_ORIGINS"),
 		TrustedProxies:       trusted,
 		SecretKey:            []byte(secretKey),
+		ResendAPIKey:         os.Getenv("RESEND_KEY"),
+		ResendFromEmail:      resendFrom,
+		FrontURL:             frontURL,
 	}, nil
 }
 
