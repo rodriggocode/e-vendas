@@ -29,8 +29,10 @@ func (repo *StoreRepository) UpdateStore(ctx context.Context, storeID string, st
 			state = $7,
 			accepts_pickup = $8,
 			accepts_delivery = $9,
-			accepted_payment_methods = $10
-		WHERE id = $11::uuid
+			accepted_payment_methods = $10,
+			pix_key = NULLIF($11, ''),
+			pix_key_type = NULLIF($12, '')
+		WHERE id = $13::uuid
 		RETURNING id, name, slug,
 			COALESCE(description, ''), COALESCE(whatsapp, ''),
 			COALESCE(address_line, ''), COALESCE(neighborhood, ''),
@@ -39,7 +41,7 @@ func (repo *StoreRepository) UpdateStore(ctx context.Context, storeID string, st
 			accepts_pickup, accepts_delivery,
 			delivery_fee_cents, min_order_cents,
 			prep_time_min, delivery_time_min,
-			COALESCE(pix_key, ''), COALESCE(payment_instructions, ''),
+			COALESCE(pix_key, ''), COALESCE(pix_key_type, ''), COALESCE(payment_instructions, ''),
 			accepted_payment_methods,
 			status, COALESCE(rejection_reason, ''), paused,
 			created_at, updated_at`,
@@ -47,7 +49,7 @@ func (repo *StoreRepository) UpdateStore(ctx context.Context, storeID string, st
 		store.AddressLine, store.Neighborhood,
 		store.City, store.State,
 		store.AcceptsPickup, store.AcceptsDelivery,
-		store.AcceptedPaymentMethods, storeID,
+		store.AcceptedPaymentMethods, store.PixKey, store.PixKeyType, storeID,
 	).Scan(&store.ID, &store.Name, &store.Slug,
 		&store.Description, &store.WhatsApp,
 		&store.AddressLine, &store.Neighborhood,
@@ -56,7 +58,7 @@ func (repo *StoreRepository) UpdateStore(ctx context.Context, storeID string, st
 		&store.AcceptsPickup, &store.AcceptsDelivery,
 		&store.DeliveryFeeCents, &store.MinOrderCents,
 		&prepTime, &deliveryTime,
-		&store.PixKey, &store.PaymentInstructions,
+		&store.PixKey, &store.PixKeyType, &store.PaymentInstructions,
 		&store.AcceptedPaymentMethods,
 		&status, &store.RejectionReason, &store.Paused,
 		&store.CreatedAt, &store.UpdatedAt,

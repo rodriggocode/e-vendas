@@ -39,10 +39,10 @@ func (repo *PasswordResetRepository) InvalidateResetTokens(ctx context.Context, 
 	return nil
 }
 
-func (repo *PasswordResetRepository) ResetPassword(ctx context.Context, tokenHash, passwordHash string) error {
+func (repo *PasswordResetRepository) ResetPassword(ctx context.Context, tokenHash, passwordHash string) (int, error) {
 	tx, err := repo.db.Begin(ctx)
 	if err != nil {
-		return erroDB(ctx, "password_resets.reset.begin", err)
+		return 0, erroDB(ctx, "password_resets.reset.begin", err)
 	}
 	defer tx.Rollback(ctx)
 
@@ -53,23 +53,23 @@ func (repo *PasswordResetRepository) ResetPassword(ctx context.Context, tokenHas
 		FOR UPDATE`, tokenHash).Scan(&userID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return domain.ErrNotFound
+			return 0, domain.ErrNotFound
 		}
-		return erroDB(ctx, "password_resets.reset.lookup", err)
+		return 0, erroDB(ctx, "password_resets.reset.lookup", err)
 	}
 
 	if _, err := tx.Exec(ctx, `UPDATE users SET password_hash = $1 WHERE id = $2`, passwordHash, userID); err != nil {
-		return erroDB(ctx, "password_resets.reset.update_user", err)
+		return 0, erroDB(ctx, "password_resets.reset.update_user", err)
 	}
 
 	if _, err := tx.Exec(ctx, `
 		UPDATE password_resets SET used_at = now()
 		WHERE user_id = $1 AND used_at IS NULL`, userID); err != nil {
-		return erroDB(ctx, "password_resets.reset.consume", err)
+		return 0, erroDB(ctx, "password_resets.reset.consume", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
-		return erroDB(ctx, "password_resets.reset.commit", err)
+		return 0, erroDB(ctx, "password_resets.reset.commit", err)
 	}
-	return nil
+	return userID, nil
 }

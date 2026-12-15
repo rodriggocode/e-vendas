@@ -20,6 +20,8 @@ type UpdateInput struct{
 	AcceptsPickup bool 
 	AcceptsDelivery bool 
 	AcceptedPaymentMethods []string
+	PixKey string
+	PixKeyType string
 }
 
 
@@ -38,6 +40,13 @@ func(uc *StoreUseCase)UpdateStore(ctx context.Context, storeID string, in Update
 		AcceptsDelivery:        in.AcceptsDelivery,
 		AcceptedPaymentMethods: in.AcceptedPaymentMethods,
 	}
+
+	pixType, pixKey, err := normalizePixKey(in.PixKeyType, in.PixKey)
+	if err != nil{
+		return nil, err
+	}
+	store.PixKeyType = pixType
+	store.PixKey = pixKey
 	
 	if err := validateCreate(store); err != nil{
 		return nil, err
@@ -76,7 +85,7 @@ func validateUpdate(s *stores.Store) error {
 	
 	for _, method := range s.AcceptedPaymentMethods{
 		switch method{
-			case "pix", "cash", "card_on_delivery":
+			case "pix", "cash", "credit_card", "debit_card", "card_on_delivery":
 			default: 
 				return &domain.ValidationError{Message:"formato de pagamento invalido"}
 		}

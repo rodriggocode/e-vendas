@@ -7,6 +7,7 @@ import (
 	"e-vendas/internal/middleware"
 	"e-vendas/internal/repository/postgres"
 	"e-vendas/internal/responses"
+	"e-vendas/internal/security"
 	"e-vendas/internal/usecase"
 
 	storehandler "e-vendas/internal/handler/stores"
@@ -32,6 +33,11 @@ import (
 	customerhandler "e-vendas/internal/handler/customers"
 	customerrepository "e-vendas/internal/repository/postgres/customers"
 	customerusecase "e-vendas/internal/usecase/customers"
+
+	storeinvitehandler "e-vendas/internal/handler/store_invites"
+	storeinviterepository "e-vendas/internal/repository/postgres/store_invites"
+	storeinviteusecase "e-vendas/internal/usecase/store_invites"
+
 
 	"net/http"
 
@@ -59,6 +65,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	limitPassword := middleware.RateLimitUser(cfg.RateLimitEmailPerMin, cfg.RateLimitEmailBurst, "password")
 	limitForgot := middleware.RateLimit(rl, "forgot-password")
 	limitReset := middleware.RateLimit(rl, "reset-password")
+	limitInviteAccept := middleware.RateLimit(rl, "store-invite-accept")
 
 	userRepository := postgres.NewUserRepository(db)
 	auth := middleware.Authentication(cfg.SecretKey, userRepository)
@@ -76,6 +83,16 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("POST /api/v1/auth/register", limitRegister(userHandler.Register))
 	r.HandleFunc("GET /api/v1/users", auth(admin(userHandler.GetUsers)))
 	r.HandleFunc("POST /api/v1/login", limitLogin(loginHandler.Login))
+	// Logout revoga o jti do token atual (blacklist em memoria do
+	// processo): sem isso, o Bearer continuaria valido ate o exp
+	// mesmo depois do usuario sair.
+	r.HandleFunc("POST /api/v1/auth/logout", auth(func(w http.ResponseWriter, r *http.Request) {
+		if err := security.RevokeCurrentToken(r, cfg.SecretKey); err != nil {
+			responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
+			return
+		}
+		responses.JSON(w, http.StatusNoContent, nil)
+	}))
 	r.HandleFunc("POST /api/v1/auth/forgot-password", limitForgot(passwordResetHandler.ForgotPassword))
 	r.HandleFunc("POST /api/v1/auth/reset-password", limitReset(passwordResetHandler.ResetPassword))
 	r.HandleFunc("PUT /api/v1/users/me", auth(limitUpadate(limitPassword(userHandler.UpdateUser))))
@@ -91,6 +108,8 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("PUT /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.UpdateStore)))
 	r.HandleFunc("DELETE /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.DeleteStore)))
 	r.HandleFunc("GET /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.GetStoreByID)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/pix-qr", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.GetStorePixQR)))
+	r.HandleFunc("PUT /api/v1/stores/{store_id}/pix", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.UpdateStorePix)))
 	r.HandleFunc("GET /api/v1/public/stores", storeHandler.ListPublicStores)
 	r.HandleFunc("GET /api/v1/public/stores/{slug}", storeHandler.GetStoreBySlug)
 
@@ -136,6 +155,16 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/stores/{store_id}/customers/{customer_id}", auth(middleware.RequireStoreMember(storeRepository)(customerHandler.GetCustomerByID)))
 	r.HandleFunc("PUT /api/v1/stores/{store_id}/customers/{customer_id}", auth(middleware.RequireStoreMember(storeRepository)(customerHandler.UpdateCustomer)))
 	r.HandleFunc("DELETE /api/v1/stores/{store_id}/customers/{customer_id}", auth(middleware.RequireStoreMember(storeRepository)(customerHandler.DeleteCustomer)))
+
+	// Convites de loja: admin cria/list/revoga (link unico com
+	// expiracao); o aceite publico cria conta + loja pending + dono.
+	storeInviteRepository := storeinviterepository.NewStoreInviteRepository(db)
+	storeInviteUsecase := storeinviteusecase.NewStoreInviteUseCase(storeInviteRepository)
+	storeInviteHandler := storeinvitehandler.NewStoreInviteHandler(storeInviteUsecase)
+	r.HandleFunc("POST /api/v1/admin/store-invites", auth(admin(storeInviteHandler.CreateStoreInvite)))
+	r.HandleFunc("GET /api/v1/admin/store-invites", auth(admin(storeInviteHandler.ListStoreInvites)))
+	r.HandleFunc("DELETE /api/v1/admin/store-invites/{invite_id}", auth(admin(storeInviteHandler.RevokeStoreInvite)))
+	r.HandleFunc("POST /api/v1/public/store-invites/{token}/accept", limitInviteAccept(storeInviteHandler.AcceptStoreInvite))
 
 	categoryRepository := categoryrepository.NewCategoryRepository(db)
 	categoryUsecase := categoryusecase.NewCategoryUseCase(categoryRepository)

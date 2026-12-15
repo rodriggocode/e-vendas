@@ -19,7 +19,7 @@ func (repo *StoreRepository) ListByUser(ctx context.Context, userID int) ([]stor
 			s.accepts_pickup, s.accepts_delivery,
 			s.delivery_fee_cents, s.min_order_cents,
 			s.prep_time_min, s.delivery_time_min,
-			COALESCE(s.pix_key, ''), COALESCE(s.payment_instructions, ''),
+			COALESCE(s.pix_key, ''), COALESCE(s.pix_key_type, ''), COALESCE(s.payment_instructions, ''),
 			s.accepted_payment_methods,
 			s.status, COALESCE(s.rejection_reason, ''), s.paused,
 			s.created_at, s.updated_at, su.role
@@ -48,7 +48,7 @@ func (repo *StoreRepository) ListByUser(ctx context.Context, userID int) ([]stor
 			&m.AcceptsPickup, &m.AcceptsDelivery,
 			&m.DeliveryFeeCents, &m.MinOrderCents,
 			&prepTime, &deliveryTime,
-			&m.PixKey, &m.PaymentInstructions,
+			&m.PixKey, &m.PixKeyType, &m.PaymentInstructions,
 			&m.AcceptedPaymentMethods,
 			&status, &m.RejectionReason, &m.Paused,
 			&m.CreatedAt, &m.UpdatedAt, &m.Role,
@@ -69,6 +69,16 @@ func (repo *StoreRepository) ListByUser(ctx context.Context, userID int) ([]stor
 			m.DeliveryTimeMin = &v
 		}
 		m.Status = stores.StoreStatus(status)
+
+		// Mesma regra do GET por ID: dados de pagamento e endereco
+		// completo so para o dono; staff recebe a loja sem eles.
+		if m.Role != stores.StoreRoleOwner {
+			m.PixKey = ""
+			m.PixKeyType = ""
+			m.PaymentInstructions = ""
+			m.AddressLine = ""
+			m.Neighborhood = ""
+		}
 
 		out = append(out, m)
 	}

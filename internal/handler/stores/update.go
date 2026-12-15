@@ -9,6 +9,7 @@ import (
 	"e-vendas/internal/domain/stores"
 	storeusecase "e-vendas/internal/usecase/stores"
 	"errors"
+	"log/slog"
 	"net/http"
 )
 
@@ -32,6 +33,14 @@ func(h *storeHandler)UpdateStore(w http.ResponseWriter, r *http.Request){
 	if !shared.DecodeJSON(w, r, &req){
 		return
 	}
+
+	// Auditoria: o update generico ainda aceita a chave Pix (compat com
+	// o front atual); registra quem mexeu, nunca o valor da chave.
+	if req.PixKey != "" {
+		userID, _ := middleware.UserIDFromContext(r.Context())
+		slog.InfoContext(r.Context(), "auditoria: chave Pix alterada via update generico da loja",
+			"op", "stores.update.pix", "user_id", userID, "store_id", storeID)
+	}
 	
 	store, err := h.storeCase.UpdateStore(r.Context(), storeID, storeusecase.UpdateInput{
 		Name:                   req.Name,
@@ -43,6 +52,8 @@ func(h *storeHandler)UpdateStore(w http.ResponseWriter, r *http.Request){
 		AcceptsPickup:          req.AcceptsPickup,
 		AcceptsDelivery:        req.AcceptsDelivery,
 		AcceptedPaymentMethods: req.AcceptedPaymentMethods,
+		PixKey:                 req.PixKey,
+		PixKeyType:             req.PixKeyType,
 	})
 	
 	if err != nil{

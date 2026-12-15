@@ -24,8 +24,7 @@ var statusTimeColumn = map[string]string{
 // histórico (timeline do cliente), estoque de volta se cancelar e os
 // avisos ao cliente (outbox) nas mudanças que importam.
 func (repo *OrderRepository) UpdateOrderStatus(ctx context.Context, storeID, orderID string, changedByUserID int, toStatus, note string) (*orders.Order, error) {
-	col, ok := statusTimeColumn[toStatus]
-	if !ok {
+	if _, ok := statusTimeColumn[toStatus]; !ok {
 		return nil, validation("status invalido")
 	}
 
@@ -50,12 +49,27 @@ func (repo *OrderRepository) UpdateOrderStatus(ctx context.Context, storeID, ord
 		return nil, validation("transicao de status nao permitida")
 	}
 
-	// col vem do mapa fixo acima (nunca de input do usuário).
+	// Os timestamps de cada status sao marcados por CASE parametrizado:
+	// nada de nome de coluna concatenado na SQL (mesmo vindo do mapa
+	// fixo, a consulta fica 100% com parametros).
 	if toStatus == orders.StatusCancelled && note != "" {
-		_, err = tx.Exec(ctx, `UPDATE orders SET status = $3, `+col+` = CURRENT_TIMESTAMP, cancel_reason = $4
+		_, err = tx.Exec(ctx, `UPDATE orders SET status = $3,
+			confirmed_at = CASE WHEN $3 = 'confirmed' THEN CURRENT_TIMESTAMP ELSE confirmed_at END,
+			preparing_at = CASE WHEN $3 = 'preparing' THEN CURRENT_TIMESTAMP ELSE preparing_at END,
+			ready_at = CASE WHEN $3 = 'ready' THEN CURRENT_TIMESTAMP ELSE ready_at END,
+			out_for_delivery_at = CASE WHEN $3 = 'out_for_delivery' THEN CURRENT_TIMESTAMP ELSE out_for_delivery_at END,
+			delivered_at = CASE WHEN $3 = 'delivered' THEN CURRENT_TIMESTAMP ELSE delivered_at END,
+			cancelled_at = CASE WHEN $3 = 'cancelled' THEN CURRENT_TIMESTAMP ELSE cancelled_at END,
+			cancel_reason = $4
 			WHERE id = $1::uuid AND store_id = $2::uuid`, orderID, storeID, toStatus, note)
 	} else {
-		_, err = tx.Exec(ctx, `UPDATE orders SET status = $3, `+col+` = CURRENT_TIMESTAMP
+		_, err = tx.Exec(ctx, `UPDATE orders SET status = $3,
+			confirmed_at = CASE WHEN $3 = 'confirmed' THEN CURRENT_TIMESTAMP ELSE confirmed_at END,
+			preparing_at = CASE WHEN $3 = 'preparing' THEN CURRENT_TIMESTAMP ELSE preparing_at END,
+			ready_at = CASE WHEN $3 = 'ready' THEN CURRENT_TIMESTAMP ELSE ready_at END,
+			out_for_delivery_at = CASE WHEN $3 = 'out_for_delivery' THEN CURRENT_TIMESTAMP ELSE out_for_delivery_at END,
+			delivered_at = CASE WHEN $3 = 'delivered' THEN CURRENT_TIMESTAMP ELSE delivered_at END,
+			cancelled_at = CASE WHEN $3 = 'cancelled' THEN CURRENT_TIMESTAMP ELSE cancelled_at END
 			WHERE id = $1::uuid AND store_id = $2::uuid`, orderID, storeID, toStatus)
 	}
 	if err != nil {
@@ -82,7 +96,7 @@ func (repo *OrderRepository) UpdateOrderStatus(ctx context.Context, storeID, ord
 
 	if orders.NotifyOn(toStatus) {
 		var phone, email string
-		err := tx.QueryRow(ctx, `SELECT COALESCE(phone, ''), COALESCE(email, '') FROM customers WHERE id = $1::uuid`, customerID).
+		err := tx.QueryRow(ctx, `SELECT COALESCE(phone, ''), COALESCE(email, '') FROM customers WHERE id = $1::uuid AND store_id = $2::uuid`, customerID, storeID).
 			Scan(&phone, &email)
 		if err != nil {
 			return nil, mapOrderErr(ctx, "orders.status.customer", err)

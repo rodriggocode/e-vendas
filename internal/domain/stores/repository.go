@@ -14,8 +14,11 @@ type Repository interface {
 	CreateStore(ctx context.Context, ownerID int, store *Store) error
 	ListByUser(ctx context.Context, userID int) ([]MemberStore, error)
 	UpdateStore(ctx context.Context, storeID string, store *Store) error
+	// UpdateStorePix grava so os dados de pagamento (Pix/instrucoes) da
+	// loja; paymentInstructions nil mantem o valor atual.
+	UpdateStorePix(ctx context.Context, storeID, pixKey, pixKeyType string, paymentInstructions *string) (*Store, error)
 	DeleteStore(ctx context.Context, storeID string) error
-	GetStoreByID(ctx context.Context, storeID string) (*Store, error)
+	GetStoreByID(ctx context.Context, userID int, storeID string) (*Store, error)
 	GetStoreBySlug(ctx context.Context, slug string) (*Store, error)
 	// ListPublicStores lista as lojas ativas (visao publica); com
 	// categoria preenchida, so lojas com produto ativo na categoria

@@ -99,12 +99,17 @@ func (uc *PasswordResetUseCase) ResetPassword(ctx context.Context, token, newPas
 		return fmt.Errorf("password_reset.hash: %w", domain.ErrDB)
 	}
 
-	if err := uc.resets.ResetPassword(ctx, tokenHash(token), string(hash)); err != nil {
+	userID, err := uc.resets.ResetPassword(ctx, tokenHash(token), string(hash))
+	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			return &domain.ValidationError{Message: "token invalido ou expirado"}
 		}
 		return wrapResetErr("password_reset.reset", err)
 	}
+
+	// Sessao antiga nao sobrevive a troca de senha: revoga (neste
+	// processo) todo token do usuario emitido ate agora.
+	security.RevokeUserTokensBefore(userID, time.Now())
 	return nil
 }
 

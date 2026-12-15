@@ -1,16 +1,126 @@
 package security
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	jwt "github.com/golang-jwt/jwt/v5"
 )
 
+// Validade do token de login: sem "manter conectado" ele vence em
+// 6h; com a opcao marcada, 3 dias (reduzido de 7). O front salva o
+// token no localStorage/sem sessao conforme a mesma opcao, mas quem
+// manda na expiracao real e o exp deste JWT (o front descarta token
+// vencido) — por isso o lembrar precisa chegar ate aqui.
+//
+// O esquema de autenticacao do app e Bearer (header Authorization):
+// e o que o front usa e o que extractToken le. O cookie de
+// internal/config/cookie.go era codigo morto (nunca chamado) e foi
+// removido na auditoria de seguranca.
+const (
+	TokenTTLNormal   = 6 * time.Hour
+	TokenTTLRemember = 3 * 24 * time.Hour
+
+	TokenIssuer   = "e-vendas"
+	TokenAudience = "e-vendas-api"
+)
+
+// Revogacao em memoria do processo: blacklist por jti (logout) e
+// corte por usuario (tokens emitidos antes do corte, ex.: apos reset
+// de senha). Simples e suficiente para a instancia unica atual;
+// reiniciar o processo limpa a blacklist (os tokens voltam a valer
+// ate o exp) — blacklist persistente (banco/Redis) e evolucao futura.
+var (
+	revokedMu     sync.Mutex
+	revokedTokens = map[string]time.Time{} // jti -> exp
+	revokedBefore = map[int]int64{}        // userID -> unix do corte (iat < corte = revogado)
+)
+
+func pruneRevokedLocked(now time.Time) {
+	for jti, exp := range revokedTokens {
+		if !exp.After(now) {
+			delete(revokedTokens, jti)
+		}
+	}
+}
+
+// RevokeCurrentToken revoga o token que veio na requisicao (logout):
+// o jti entra na blacklist ate o exp do proprio token.
+func RevokeCurrentToken(r *http.Request, secretKey []byte) error {
+	token, err := parseToken(r, secretKey)
+	if err != nil {
+		return err
+	}
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		return errors.New("token inválido")
+	}
+	jti, _ := claims["jti"].(string)
+	expFloat, _ := claims["exp"].(float64)
+	if jti == "" {
+		return errors.New("token sem jti")
+	}
+	revokedMu.Lock()
+	defer revokedMu.Unlock()
+	pruneRevokedLocked(time.Now())
+	revokedTokens[jti] = time.Unix(int64(expFloat), 0)
+	return nil
+}
+
+// RevokeUserTokensBefore revoga todos os tokens do usuario emitidos
+// antes de cutoff (uso apos reset de senha: sessao antiga nao sobrevive
+// a troca de senha).
+func RevokeUserTokensBefore(userID int, cutoff time.Time) {
+	if userID <= 0 {
+		return
+	}
+	revokedMu.Lock()
+	defer revokedMu.Unlock()
+	revokedBefore[userID] = cutoff.Unix()
+}
+
+func tokenRevogado(claims jwt.MapClaims) bool {
+	revokedMu.Lock()
+	defer revokedMu.Unlock()
+	pruneRevokedLocked(time.Now())
+	if jti, ok := claims["jti"].(string); ok && jti != "" {
+		if _, rev := revokedTokens[jti]; rev {
+			return true
+		}
+	}
+	idFloat, okID := claims["id"].(float64)
+	iatFloat, okIat := claims["iat"].(float64)
+	if okID && okIat {
+		if corte, ok := revokedBefore[int(idFloat)]; ok && int64(iatFloat) < corte {
+			return true
+		}
+	}
+	return false
+}
+
+// GenerationToken gera o token padrao (6h), usado por quem nao tem
+// o contexto do login (testes, fluxos internos).
 func GenerationToken(id int, secretKey []byte) (string, error) {
+	return generationToken(id, secretKey, TokenTTLNormal)
+}
+
+// GenerationTokenLembrar gera o token do login: validade longa
+// (3 dias) quando o usuario marcou "manter conectado".
+func GenerationTokenLembrar(id int, secretKey []byte, lembrar bool) (string, error) {
+	ttl := TokenTTLNormal
+	if lembrar {
+		ttl = TokenTTLRemember
+	}
+	return generationToken(id, secretKey, ttl)
+}
+
+func generationToken(id int, secretKey []byte, ttl time.Duration) (string, error) {
 	if id <= 0 {
 		return "", errors.New("ID inválido")
 	}
@@ -21,11 +131,19 @@ func GenerationToken(id int, secretKey []byte) (string, error) {
 
 	now := time.Now()
 
+	jtiRaw := make([]byte, 16)
+	if _, err := rand.Read(jtiRaw); err != nil {
+		return "", fmt.Errorf("gerar jti do token: %w", err)
+	}
+
 	claims := jwt.MapClaims{
 		"authorized": true,
 		"id":         id,
+		"iss":        TokenIssuer,
+		"aud":        TokenAudience,
+		"jti":        hex.EncodeToString(jtiRaw),
 		"iat":        now.Unix(),
-		"exp":        now.Add(6 * time.Hour).Unix(),
+		"exp":        now.Add(ttl).Unix(),
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
@@ -43,14 +161,23 @@ func parseToken(r *http.Request, secretKey []byte) (*jwt.Token, error) {
 		return nil, errors.New("token ausente")
 	}
 
-	return jwt.Parse(
+	token, err := jwt.Parse(
 		tokenString,
 		func(token *jwt.Token) (interface{}, error) {
 			return returnKey(token, secretKey)
 		},
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 		jwt.WithIssuedAt(),
+		jwt.WithIssuer(TokenIssuer),
+		jwt.WithAudience(TokenAudience),
 	)
+	if err != nil {
+		return nil, err
+	}
+	if claims, ok := token.Claims.(jwt.MapClaims); ok && tokenRevogado(claims) {
+		return nil, errors.New("token revogado")
+	}
+	return token, nil
 }
 
 func ValidateToken(r *http.Request, secretKey []byte) error {

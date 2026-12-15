@@ -22,6 +22,17 @@ const (
 	StoreRoleStaff = "staff"
 )
 
+// Tipos de chave Pix da loja (coluna stores.pix_key_type, migration 000027):
+// os 5 formatos que uma chave Pix pode ter. CPF e CNPJ separados porque a
+// chave e digitada/valida como uma coisa ou outra.
+const (
+	PixKeyTypeCPF    = "cpf"
+	PixKeyTypeCNPJ   = "cnpj"
+	PixKeyTypeEmail  = "email"
+	PixKeyTypePhone  = "phone"
+	PixKeyTypeRandom = "random"
+)
+
 // Store espelha a tabela stores (migration 000004).
 // ID é UUID (string); valores monetários ficam em centavos.
 type Store struct {
@@ -42,8 +53,9 @@ type Store struct {
 	MinOrderCents          int64           `json:"min_order_cents"`
 	PrepTimeMin            *int            `json:"prep_time_min"`
 	DeliveryTimeMin        *int            `json:"delivery_time_min"`
-	PixKey                 string          `json:"pix_key"`
-	PaymentInstructions    string          `json:"payment_instructions"`
+	PixKey                 string          `json:"pix_key,omitempty"`
+	PixKeyType             string          `json:"pix_key_type,omitempty"`
+	PaymentInstructions    string          `json:"payment_instructions,omitempty"`
 	AcceptedPaymentMethods []string        `json:"accepted_payment_methods"`
 	Status                 StoreStatus     `json:"status"`
 	RejectionReason        string          `json:"rejection_reason"`
@@ -76,7 +88,7 @@ func (s *Store) Public() PublicStore {
 		ID: s.ID, Name: s.Name, Slug: s.Slug, Description: s.Description,
 		WhatsApp: s.WhatsApp, LogoURL: s.LogoURL, City: s.City, State: s.State,
 		AcceptsPickup: s.AcceptsPickup, AcceptsDelivery: s.AcceptsDelivery,
-		DeliveryFeeCents: s.DeliveryFeeCents,
+		DeliveryFeeCents:       s.DeliveryFeeCents,
 		AcceptedPaymentMethods: s.AcceptedPaymentMethods,
 	}
 }

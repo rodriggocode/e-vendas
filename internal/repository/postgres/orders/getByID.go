@@ -44,7 +44,7 @@ func (repo *OrderRepository) loadDetail(ctx context.Context, o *orders.Order) er
 	rows, err := repo.db.Query(ctx, `
 		SELECT id, order_id, product_id, store_id, product_name, quantity,
 			COALESCE(notes, ''), unit_price_cents, color, size, fulfillment_type, created_at
-		FROM order_items WHERE order_id = $1::uuid ORDER BY created_at, id`, o.ID)
+		FROM order_items WHERE order_id = $1::uuid AND store_id = $2::uuid ORDER BY created_at, id`, o.ID, o.StoreID)
 	if err != nil {
 		return postgres.ErroDB(ctx, "orders.detail.items", err)
 	}
@@ -69,7 +69,7 @@ func (repo *OrderRepository) loadDetail(ctx context.Context, o *orders.Order) er
 	erows, err := repo.db.Query(ctx, `
 		SELECT id, order_id, order_item_id, store_id, product_id, COALESCE(product_extra_id::text, ''),
 			name, unit_price_cents, quantity, created_at
-		FROM order_item_extras WHERE order_id = $1::uuid ORDER BY created_at, id`, o.ID)
+		FROM order_item_extras WHERE order_id = $1::uuid AND store_id = $2::uuid ORDER BY created_at, id`, o.ID, o.StoreID)
 	if err != nil {
 		return postgres.ErroDB(ctx, "orders.detail.extras", err)
 	}
@@ -94,7 +94,7 @@ func (repo *OrderRepository) loadDetail(ctx context.Context, o *orders.Order) er
 	hrows, err := repo.db.Query(ctx, `
 		SELECT id, order_id, store_id, from_status, to_status, changed_by_user_id,
 			COALESCE(note, ''), created_at
-		FROM order_status_history WHERE order_id = $1::uuid ORDER BY created_at, id`, o.ID)
+		FROM order_status_history WHERE order_id = $1::uuid AND store_id = $2::uuid ORDER BY created_at, id`, o.ID, o.StoreID)
 	if err != nil {
 		return postgres.ErroDB(ctx, "orders.detail.history", err)
 	}

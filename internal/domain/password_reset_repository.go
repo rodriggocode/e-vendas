@@ -11,6 +11,7 @@ type PasswordResetRepository interface {
 	CreateResetToken(ctx context.Context, userID int, tokenHash string, expiresAt time.Time) error
 	InvalidateResetTokens(ctx context.Context, userID int) error
 	// ResetPassword troca a senha e consome os tokens do usuario numa
-	// transacao. ErrNotFound se o token for invalido, expirado ou ja usado.
-	ResetPassword(ctx context.Context, tokenHash, passwordHash string) error
+	// transacao, devolvendo o user_id (para revogar as sessoes antigas).
+	// ErrNotFound se o token for invalido, expirado ou ja usado.
+	ResetPassword(ctx context.Context, tokenHash, passwordHash string) (int, error)
 }

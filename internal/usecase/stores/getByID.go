@@ -7,6 +7,6 @@ import (
 
 
 
-func(uc *StoreUseCase)GetStoreByID(ctx context.Context, storeID string) (*stores.Store, error){
-	return uc.repo.GetStoreByID(ctx, storeID)
+func(uc *StoreUseCase)GetStoreByID(ctx context.Context, userID int, storeID string) (*stores.Store, error){
+	return uc.repo.GetStoreByID(ctx, userID, storeID)
 }
