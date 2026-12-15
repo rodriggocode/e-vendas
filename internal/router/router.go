@@ -132,6 +132,10 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	customerUsecase := customerusecase.NewCustomerUseCase(customerRepository)
 	customerHandler := customerhandler.NewCustomerHandler(customerUsecase)
 	r.HandleFunc("POST /api/v1/stores/{store_id}/customers", auth(middleware.RequireStoreMember(storeRepository)(customerHandler.CreateCustomer)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/customers", auth(middleware.RequireStoreMember(storeRepository)(customerHandler.ListCustomers)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/customers/{customer_id}", auth(middleware.RequireStoreMember(storeRepository)(customerHandler.GetCustomerByID)))
+	r.HandleFunc("PUT /api/v1/stores/{store_id}/customers/{customer_id}", auth(middleware.RequireStoreMember(storeRepository)(customerHandler.UpdateCustomer)))
+	r.HandleFunc("DELETE /api/v1/stores/{store_id}/customers/{customer_id}", auth(middleware.RequireStoreMember(storeRepository)(customerHandler.DeleteCustomer)))
 
 	categoryRepository := categoryrepository.NewCategoryRepository(db)
 	categoryUsecase := categoryusecase.NewCategoryUseCase(categoryRepository)
