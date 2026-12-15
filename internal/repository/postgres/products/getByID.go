@@ -13,5 +13,9 @@ func (repo *ProductRepository) GetProductByID(ctx context.Context, storeID, prod
 	if err != nil {
 		return nil, mapProductErr(ctx, "products.get_by_id", err)
 	}
-	return p, nil
+	items := []products.Product{*p}
+	if err := loadVariationsBatch(ctx, repo.db, items); err != nil {
+		return nil, err
+	}
+	return &items[0], nil
 }

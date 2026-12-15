@@ -11,6 +11,7 @@ import (
 // desta interface, nunca do SDK concreto.
 type Mailer interface {
 	SendPasswordReset(ctx context.Context, to, resetLink string) error
+	SendOrderStatus(ctx context.Context, to, storeName string, orderNumber int64, trackingCode, status string) error
 }
 
 var ErrNotConfigured = errors.New("provedor de e-mail nao configurado")
@@ -46,6 +47,42 @@ func (m *ResendMailer) SendPasswordReset(ctx context.Context, to, resetLink stri
 	}
 	if err := m.client.SendWithContext(ctx, params); err != nil {
 		return fmt.Errorf("enviar e-mail pelo Resend: %w", err)
+	}
+	return nil
+}
+
+// Rotulos dos status do pedido nos avisos ao cliente.
+var orderStatusLabels = map[string]string{
+	"pending":          "recebido",
+	"confirmed":        "confirmado",
+	"out_for_delivery": "saiu para entrega",
+	"delivered":        "entregue",
+	"cancelled":        "cancelado",
+}
+
+// SendOrderStatus avisa o cliente da mudança de status do pedido.
+// Usado pelo worker da fila order_notifications (canal e-mail).
+func (m *ResendMailer) SendOrderStatus(ctx context.Context, to, storeName string, orderNumber int64, trackingCode, status string) error {
+	if m.apiKey == "" {
+		return ErrNotConfigured
+	}
+	label := orderStatusLabels[status]
+	if label == "" {
+		label = status
+	}
+	subject := fmt.Sprintf("Pedido #%d %s — %s", orderNumber, label, storeName)
+	body := fmt.Sprintf("Seu pedido #%d na %s foi %s.\nCódigo de acompanhamento: %s\n", orderNumber, storeName, label, trackingCode)
+	params := &sendEmailRequest{
+		From:    m.from,
+		To:      []string{to},
+		Subject: subject,
+		Html: "<p>Seu pedido <strong>#" + fmt.Sprint(orderNumber) + "</strong> na " +
+			html.EscapeString(storeName) + " foi <strong>" + html.EscapeString(label) + "</strong>.</p>" +
+			"<p>Código de acompanhamento: " + html.EscapeString(trackingCode) + "</p>",
+		Text: body,
+	}
+	if err := m.client.SendWithContext(ctx, params); err != nil {
+		return fmt.Errorf("enviar aviso de pedido pelo Resend: %w", err)
 	}
 	return nil
 }

@@ -40,6 +40,7 @@ func (h *productHandler) UpdateProduct(w http.ResponseWriter, r *http.Request){
 	product, err := h.productCase.UpdateProduct(r.Context(), storeID, r.PathValue("product_id"), productCase.UpdateInput{
 		CategoryID: req.CategoryID, Name: req.Name, Description: req.Description,
 		SKU: req.SKU, PriceCents: req.PriceCents, StockQuantity: req.StockQuantity, Active: req.Active,
+		Images: req.Images, Colors: dto.ToDomainColors(req.Colors), Sizes: req.Sizes,
 	})
 	
 	

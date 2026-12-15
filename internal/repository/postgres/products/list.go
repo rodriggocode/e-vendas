@@ -41,5 +41,8 @@ func (repo *ProductRepository) ListProducts(ctx context.Context, storeID string,
 	if err := rows.Err(); err != nil {
 		return nil, 0, postgres.ErroDB(ctx, "products.list.rows", err)
 	}
+	if err := loadVariationsBatch(ctx, repo.db, out); err != nil {
+		return nil, 0, err
+	}
 	return out, total, nil
 }

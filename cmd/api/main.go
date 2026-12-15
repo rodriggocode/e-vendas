@@ -3,8 +3,11 @@ package main
 import (
 	"context"
 	"e-vendas/internal/config"
+	"e-vendas/internal/mailer"
 	"e-vendas/internal/repository/postgres"
+	orderrepository "e-vendas/internal/repository/postgres/orders"
 	"e-vendas/internal/router"
+	"e-vendas/internal/worker"
 	"fmt"
 	"log"
 	"log/slog"
@@ -34,6 +37,14 @@ func main() {
 	}
 
 	defer db.Close()
+
+	// Avisos de pedido ao cliente: a fila (outbox) é gravada na transação
+	// do pedido; este worker só envia o e-mail depois, sem travar o painel.
+	notifyWorker := worker.NewNotificationWorker(
+		orderrepository.NewOrderRepository(db),
+		mailer.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFromEmail),
+	)
+	go notifyWorker.Start(ctx)
 
 	r := router.Router(db, cfg)
 

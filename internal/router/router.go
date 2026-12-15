@@ -12,17 +12,30 @@ import (
 	storehandler "e-vendas/internal/handler/stores"
 	repositorypostgre "e-vendas/internal/repository/postgres/stores"
 	storeusecase "e-vendas/internal/usecase/stores"
-	
+
+	producthandler "e-vendas/internal/handler/products"
 	productrepository "e-vendas/internal/repository/postgres/products"
 	productusecase "e-vendas/internal/usecase/products"
-	producthandler "e-vendas/internal/handler/products"
 
+	categoryhandler "e-vendas/internal/handler/categories"
 	categoryrepository "e-vendas/internal/repository/postgres/categories"
 	categoryusecase "e-vendas/internal/usecase/categories"
-	categoryhandler "e-vendas/internal/handler/categories"
+
+	productextrahandler "e-vendas/internal/handler/product_extras"
+	productextrarepository "e-vendas/internal/repository/postgres/product_extras"
+	productextrausecase "e-vendas/internal/usecase/product_extras"
+
+	orderhandler "e-vendas/internal/handler/orders"
+	orderrepository "e-vendas/internal/repository/postgres/orders"
+	orderusecase "e-vendas/internal/usecase/orders"
+
+	customerhandler "e-vendas/internal/handler/customers"
+	customerrepository "e-vendas/internal/repository/postgres/customers"
+	customerusecase "e-vendas/internal/usecase/customers"
+
+	"net/http"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"net/http"
 )
 
 // Router monta a API. Ordem dos middlewares (DEV-24):
@@ -78,16 +91,47 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("PUT /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.UpdateStore)))
 	r.HandleFunc("DELETE /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.DeleteStore)))
 	r.HandleFunc("GET /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.GetStoreByID)))
-	
-	
+	r.HandleFunc("GET /api/v1/public/stores", storeHandler.ListPublicStores)
+	r.HandleFunc("GET /api/v1/public/stores/{slug}", storeHandler.GetStoreBySlug)
+
 	productRepository := productrepository.NewProductRepository(db)
 	productUsecase := productusecase.NewProductUseCase(productRepository)
 	productHandler := producthandler.NewProductHandler(productUsecase)
 	r.HandleFunc("POST /api/v1/stores/{store_id}/products", auth(middleware.RequireStoreMember(storeRepository)(productHandler.CreateProduct)))
-	r.HandleFunc("GET /api/v1/stores/{store_id}/products", auth(middleware.RequireStoreMember(storeRepository) (productHandler.ListProducts)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/products", auth(middleware.RequireStoreMember(storeRepository)(productHandler.ListProducts)))
 	r.HandleFunc("PUT /api/v1/stores/{store_id}/products/{product_id}", auth(middleware.RequireStoreMember(storeRepository)(productHandler.UpdateProduct)))
 	r.HandleFunc("GET /api/v1/stores/{store_id}/products/{product_id}", auth(middleware.RequireStoreMember(storeRepository)(productHandler.GetProductByID)))
 	r.HandleFunc("DELETE /api/v1/stores/{store_id}/products/{product_id}", auth(middleware.RequireStoreMember(storeRepository)(productHandler.DeleteProduct)))
+	r.HandleFunc("GET /api/v1/public/stores/{slug}/products", productHandler.ListPublicProductsBySlug)
+
+	// Adicionais por produto (product_extras): CRUD do lojista.
+	productExtraRepository := productextrarepository.NewProductExtraRepository(db)
+	productExtraUsecase := productextrausecase.NewProductExtraUseCase(productExtraRepository)
+	productExtraHandler := productextrahandler.NewProductExtraHandler(productExtraUsecase)
+	r.HandleFunc("POST /api/v1/stores/{store_id}/products/{product_id}/extras", auth(middleware.RequireStoreMember(storeRepository)(productExtraHandler.CreateProductExtra)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/products/{product_id}/extras", auth(middleware.RequireStoreMember(storeRepository)(productExtraHandler.ListProductExtras)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/products/{product_id}/extras/{extra_id}", auth(middleware.RequireStoreMember(storeRepository)(productExtraHandler.GetProductExtraByID)))
+	r.HandleFunc("PUT /api/v1/stores/{store_id}/products/{product_id}/extras/{extra_id}", auth(middleware.RequireStoreMember(storeRepository)(productExtraHandler.UpdateProductExtra)))
+	r.HandleFunc("DELETE /api/v1/stores/{store_id}/products/{product_id}/extras/{extra_id}", auth(middleware.RequireStoreMember(storeRepository)(productExtraHandler.DeleteProductExtra)))
+
+	// Pedidos: cliente logado cria e acompanha; lojista vê o painel e
+	// avança o status. Histórico (me/orders) ≠ acompanhamento (me/orders/{id}).
+	orderRepository := orderrepository.NewOrderRepository(db)
+	orderUsecase := orderusecase.NewOrderUseCase(orderRepository)
+	orderHandler := orderhandler.NewOrderHandler(orderUsecase)
+	r.HandleFunc("POST /api/v1/stores/{store_id}/orders", auth(orderHandler.CreateOrder))
+	r.HandleFunc("GET /api/v1/me/orders", auth(orderHandler.ListMyOrders))
+	r.HandleFunc("GET /api/v1/me/orders/{order_id}", auth(orderHandler.GetMyOrder))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/orders", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.ListStoreOrders)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/orders/{order_id}", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.GetStoreOrder)))
+	r.HandleFunc("PATCH /api/v1/stores/{store_id}/orders/{order_id}/status", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.UpdateOrderStatus)))
+
+	// Clientes da loja: cadastro do lojista (o vínculo com a conta de
+	// login nasce no primeiro pedido do cliente logado).
+	customerRepository := customerrepository.NewCustomerRepository(db)
+	customerUsecase := customerusecase.NewCustomerUseCase(customerRepository)
+	customerHandler := customerhandler.NewCustomerHandler(customerUsecase)
+	r.HandleFunc("POST /api/v1/stores/{store_id}/customers", auth(middleware.RequireStoreMember(storeRepository)(customerHandler.CreateCustomer)))
 
 	categoryRepository := categoryrepository.NewCategoryRepository(db)
 	categoryUsecase := categoryusecase.NewCategoryUseCase(categoryRepository)
@@ -97,129 +141,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/admin/categories/{id}", auth(admin(categoryHandler.GetCategoryByID)))
 	r.HandleFunc("PUT /api/v1/admin/categories/{id}", auth(admin(categoryHandler.UpdateCategory)))
 	r.HandleFunc("GET /api/v1/categories", categoryHandler.ListActiveCategories)
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
-	
+
 	r.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		responses.JSON(w, http.StatusOK, struct {
 			Status string `json:"status"`

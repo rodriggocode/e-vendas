@@ -52,6 +52,35 @@ type Store struct {
 	UpdatedAt              time.Time       `json:"updated_at"`
 }
 
+// PublicStore é a visao publica da loja (sem auth): so o que o cliente
+// precisa para navegar e comprar. PixKey, instrucoes de pagamento,
+// motivo de rejeicao e endereco completo NUNCA saem aqui.
+type PublicStore struct {
+	ID                     string   `json:"id"`
+	Name                   string   `json:"name"`
+	Slug                   string   `json:"slug"`
+	Description            string   `json:"description"`
+	WhatsApp               string   `json:"whatsapp"`
+	LogoURL                string   `json:"logo_url"`
+	City                   string   `json:"city"`
+	State                  string   `json:"state"`
+	AcceptsPickup          bool     `json:"accepts_pickup"`
+	AcceptsDelivery        bool     `json:"accepts_delivery"`
+	DeliveryFeeCents       int64    `json:"delivery_fee_cents"`
+	AcceptedPaymentMethods []string `json:"accepted_payment_methods"`
+}
+
+// Public projeta a loja na visao publica.
+func (s *Store) Public() PublicStore {
+	return PublicStore{
+		ID: s.ID, Name: s.Name, Slug: s.Slug, Description: s.Description,
+		WhatsApp: s.WhatsApp, LogoURL: s.LogoURL, City: s.City, State: s.State,
+		AcceptsPickup: s.AcceptsPickup, AcceptsDelivery: s.AcceptsDelivery,
+		DeliveryFeeCents: s.DeliveryFeeCents,
+		AcceptedPaymentMethods: s.AcceptedPaymentMethods,
+	}
+}
+
 // StoreMember é o vínculo do usuário com a loja (tabela store_users).
 type StoreMember struct {
 	StoreID   string    `json:"store_id"`

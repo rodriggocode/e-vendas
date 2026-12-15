@@ -49,6 +49,7 @@ func (h *productHandler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 	product, err := h.productCase.CreateProduct(r.Context(), storeID, productCase.CreateInput{
 		CategoryID: req.CategoryID, Name: req.Name, Description: req.Description,
 		SKU: req.SKU, PriceCents: req.PriceCents, StockQuantity: req.StockQuantity,
+		Images: req.Images, Colors: dto.ToDomainColors(req.Colors), Sizes: req.Sizes,
 	})
 
 	if err != nil {

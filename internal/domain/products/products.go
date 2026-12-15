@@ -2,18 +2,38 @@ package products
 
 import "time"
 
+// ProductColor espelha product_colors (migration 000023): cor cadastrada
+// pelo lojista, com a foto DAQUELA cor (ImageURL vazia = foto padrao do
+// produto). O cliente so escolhe entre as cores cadastradas.
+type ProductColor struct {
+	ID        string `json:"id,omitempty"`
+	Name      string `json:"name"`
+	Hex       string `json:"hex,omitempty"`
+	ImageURL  string `json:"image_url,omitempty"`
+	SortOrder int    `json:"sort_order,omitempty"`
+}
+
 // Product espelha a tabela products (migration 000007).
 // Esgotado nao tem coluna: deriva de StockQuantity == 0.
+// Images/Colors/Sizes sao o cadastro do lojista (product_images e
+// 000023); CategoryName/CategorySlug vem do JOIN com categories nas
+// listagens (os tres ultimos + categoria sao omitempty: nao preenchidos
+// nas respostas internas antigas).
 type Product struct{
 	ID string `json:"id"`
 	StoreID string `json:"store_id"`
 	CategoryID string `json:"category_id"`
+	CategoryName string `json:"category_name,omitempty"`
+	CategorySlug string `json:"category_slug,omitempty"`
 	Name string `json:"name"`
 	Description string `json:"description"`
 	SKU string `json:"sku"`
 	PriceCents int64 `json:"price_cents"`
 	StockQuantity *int `json:"stock_quantity"`
 	Active bool `json:"active"`
+	Images []string `json:"images,omitempty"`
+	Colors []ProductColor `json:"colors,omitempty"`
+	Sizes []string `json:"sizes,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
