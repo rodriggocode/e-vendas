@@ -18,7 +18,7 @@ func (repo *OrderRepository) ListOrdersByUser(ctx context.Context, userID, page,
 	rows, err := repo.db.Query(ctx, `
 		SELECT `+orderColumns+`, COUNT(*) OVER() AS total
 		`+orderFrom+`
-		JOIN customers c ON c.id = o.customer_id AND c.user_id = $1
+		WHERE c.user_id = $1
 		`+activeFilter+`
 		ORDER BY o.created_at DESC
 		LIMIT $2 OFFSET $3`, userID, perPage, (page-1)*perPage)

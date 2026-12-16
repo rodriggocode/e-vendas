@@ -13,8 +13,7 @@ func (repo *OrderRepository) GetOrderByUser(ctx context.Context, userID int, ord
 	o, err := scanOrder(repo.db.QueryRow(ctx, `
 		SELECT `+orderColumns+`
 		`+orderFrom+`
-		JOIN customers c ON c.id = o.customer_id AND c.user_id = $2
-		WHERE o.id = $1::uuid`, orderID, userID))
+		WHERE o.id = $1::uuid AND c.user_id = $2`, orderID, userID))
 	if err != nil {
 		return nil, mapOrderErr(ctx, "orders.get_by_user", err)
 	}
