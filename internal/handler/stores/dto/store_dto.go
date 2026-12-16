@@ -14,6 +14,7 @@ type UpdateStoreRequest struct {
 	AddressLine            string   `json:"address_line"`
 	Neighborhood           string   `json:"neighborhood"`
 	City                   string   `json:"city"`
+	LogoURL                string   `json:"logo_url"`
 	AcceptsPickup          bool     `json:"accepts_pickup"`
 	AcceptsDelivery        bool     `json:"accepts_delivery"`
 	AcceptedPaymentMethods []string `json:"accepted_payment_methods"`
@@ -21,8 +22,23 @@ type UpdateStoreRequest struct {
 	// com o front atual ("Minha loja" envia tudo junto); o caminho
 	// novo e o endpoint dedicado PUT /stores/{id}/pix. Ambos sao
 	// owner-only e validados por normalizePixKey.
-	PixKey                 string   `json:"pix_key"`
-	PixKeyType             string   `json:"pix_key_type"`
+	PixKey     string `json:"pix_key"`
+	PixKeyType string `json:"pix_key_type"`
+}
+
+// PauseStoreRequest e o payload do switch "loja aberta/fechada"
+// (PUT /stores/{store_id}/pause). Paused e ponteiro para distinguir
+// ausencia (422) de false explicito (reabrir a loja).
+type PauseStoreRequest struct {
+	Paused *bool `json:"paused"`
+}
+
+// StoreStatusRequest e o payload da aprovacao do admin
+// (PATCH /admin/stores/{store_id}/status). RejectionReason so e
+// exigido (e gravado) quando status=rejected.
+type StoreStatusRequest struct {
+	Status          string `json:"status"`
+	RejectionReason string `json:"rejection_reason"`
 }
 
 // PixUpdateRequest e o payload do endpoint dedicado de pagamento

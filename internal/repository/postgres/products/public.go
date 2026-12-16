@@ -60,5 +60,47 @@ func (repo *ProductRepository) ListPublicProductsByStoreSlug(ctx context.Context
 	if err := loadVariationsBatch(ctx, repo.db, out); err != nil {
 		return nil, 0, err
 	}
+	if err := loadPublicExtrasBatch(ctx, repo.db, out); err != nil {
+		return nil, 0, err
+	}
 	return out, total, nil
+}
+
+// loadPublicExtrasBatch carrega os adicionais ATIVOS (product_extras)
+// de uma pagina de produtos em 1 consulta (ANY), na ordem de
+// sort_order: e o que o modal do cliente exibe para montar o pedido.
+func loadPublicExtrasBatch(ctx context.Context, q rowQuerier, items []products.Product) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]string, len(items))
+	byID := make(map[string]int, len(items))
+	for i := range items {
+		ids[i] = items[i].ID
+		byID[items[i].ID] = i
+	}
+
+	rows, err := q.Query(ctx, `
+		SELECT product_id, id, name, price_cents, sort_order
+		FROM product_extras
+		WHERE product_id = ANY($1::uuid[]) AND active
+		ORDER BY product_id, sort_order ASC, created_at ASC`, ids)
+	if err != nil {
+		return postgres.ErroDB(ctx, "products.public.extras", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var pid string
+		var e products.ProductExtra
+		if err := rows.Scan(&pid, &e.ID, &e.Name, &e.PriceCents, &e.SortOrder); err != nil {
+			return postgres.ErroDB(ctx, "products.public.extras.scan", err)
+		}
+		if i, ok := byID[pid]; ok {
+			items[i].Extras = append(items[i].Extras, e)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return postgres.ErroDB(ctx, "products.public.extras.rows", err)
+	}
+	return nil
 }

@@ -64,6 +64,19 @@ type Store struct {
 	UpdatedAt              time.Time       `json:"updated_at"`
 }
 
+// AdminStore e a loja na visao do admin da plataforma (GET
+// /api/v1/admin/stores): os campos da loja mais o tamanho da operacao
+// (quantos produtos e pedidos ela ja tem). So sai nesta rota — a Store
+// comum nao carrega contagem.
+type AdminStore struct {
+	Store
+	ProductCount int64 `json:"product_count"`
+	OrderCount   int64 `json:"order_count"`
+	// PausedBySystem marca a pausa automatica por falta de pagamento
+	// (o painel admin mostra o motivo distinto da pausa manual).
+	PausedBySystem bool `json:"paused_by_system"`
+}
+
 // PublicStore é a visao publica da loja (sem auth): so o que o cliente
 // precisa para navegar e comprar. PixKey, instrucoes de pagamento,
 // motivo de rejeicao e endereco completo NUNCA saem aqui.
@@ -80,6 +93,9 @@ type PublicStore struct {
 	AcceptsDelivery        bool     `json:"accepts_delivery"`
 	DeliveryFeeCents       int64    `json:"delivery_fee_cents"`
 	AcceptedPaymentMethods []string `json:"accepted_payment_methods"`
+	// Paused avisa o cliente "loja fechada" sem precisar de login: a
+	// criação de pedido já é recusada no backend quando paused=true.
+	Paused bool `json:"paused"`
 }
 
 // Public projeta a loja na visao publica.
@@ -90,6 +106,7 @@ func (s *Store) Public() PublicStore {
 		AcceptsPickup: s.AcceptsPickup, AcceptsDelivery: s.AcceptsDelivery,
 		DeliveryFeeCents:       s.DeliveryFeeCents,
 		AcceptedPaymentMethods: s.AcceptedPaymentMethods,
+		Paused:                 s.Paused,
 	}
 }
 

@@ -12,7 +12,7 @@ const publicStoreColumns = `s.id, s.name, s.slug,
 	COALESCE(s.description, ''), COALESCE(s.whatsapp, ''),
 	COALESCE(s.logo_url, ''), COALESCE(s.city, ''), COALESCE(s.state, ''),
 	s.accepts_pickup, s.accepts_delivery, s.delivery_fee_cents,
-	s.accepted_payment_methods`
+	s.accepted_payment_methods, s.paused`
 
 // ListPublicStores lista lojas ativas na visao publica (sem pix_key nem
 // dados internos). Com categoria, so entram lojas que tem produto ativo
@@ -48,7 +48,7 @@ func (repo *StoreRepository) ListPublicStores(ctx context.Context, category stri
 		var st stores.PublicStore
 		if err := rows.Scan(&st.ID, &st.Name, &st.Slug, &st.Description, &st.WhatsApp,
 			&st.LogoURL, &st.City, &st.State, &st.AcceptsPickup, &st.AcceptsDelivery,
-			&st.DeliveryFeeCents, &st.AcceptedPaymentMethods); err != nil {
+			&st.DeliveryFeeCents, &st.AcceptedPaymentMethods, &st.Paused); err != nil {
 			return nil, postgres.ErroDB(ctx, "stores.list_public.scan", err)
 		}
 		out = append(out, st)

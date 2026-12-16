@@ -49,6 +49,7 @@ func(h *storeHandler)UpdateStore(w http.ResponseWriter, r *http.Request){
 		AddressLine:            req.AddressLine,
 		Neighborhood:           req.Neighborhood,
 		City:                   req.City,
+		LogoURL:                req.LogoURL,
 		AcceptsPickup:          req.AcceptsPickup,
 		AcceptsDelivery:        req.AcceptsDelivery,
 		AcceptedPaymentMethods: req.AcceptedPaymentMethods,

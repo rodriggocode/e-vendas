@@ -11,13 +11,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-
-func (repo *StoreRepository) UpdateStore(ctx context.Context, storeID string, store *stores.Store) error{
+func (repo *StoreRepository) UpdateStore(ctx context.Context, storeID string, store *stores.Store) error {
 
 	var openingHours string
-	var status string 
+	var status string
 	var prepTime, deliveryTime pgtype.Int4
-	
+
 	err := repo.db.QueryRow(ctx, `
 		UPDATE stores SET
 			name = $1,
@@ -31,8 +30,9 @@ func (repo *StoreRepository) UpdateStore(ctx context.Context, storeID string, st
 			accepts_delivery = $9,
 			accepted_payment_methods = $10,
 			pix_key = NULLIF($11, ''),
-			pix_key_type = NULLIF($12, '')
-		WHERE id = $13::uuid
+			pix_key_type = NULLIF($12, ''),
+			logo_url = NULLIF($13, '')
+		WHERE id = $14::uuid
 		RETURNING id, name, slug,
 			COALESCE(description, ''), COALESCE(whatsapp, ''),
 			COALESCE(address_line, ''), COALESCE(neighborhood, ''),
@@ -49,7 +49,7 @@ func (repo *StoreRepository) UpdateStore(ctx context.Context, storeID string, st
 		store.AddressLine, store.Neighborhood,
 		store.City, store.State,
 		store.AcceptsPickup, store.AcceptsDelivery,
-		store.AcceptedPaymentMethods, store.PixKey, store.PixKeyType, storeID,
+		store.AcceptedPaymentMethods, store.PixKey, store.PixKeyType, store.LogoURL, storeID,
 	).Scan(&store.ID, &store.Name, &store.Slug,
 		&store.Description, &store.WhatsApp,
 		&store.AddressLine, &store.Neighborhood,
@@ -63,34 +63,33 @@ func (repo *StoreRepository) UpdateStore(ctx context.Context, storeID string, st
 		&status, &store.RejectionReason, &store.Paused,
 		&store.CreatedAt, &store.UpdatedAt,
 	)
-	
-	if errors.Is(err, pgx.ErrNoRows){
+
+	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.ErrNotFound
 	}
-	
-	if err != nil{
+
+	if err != nil {
 		return mapErr(ctx, "stores.update", err)
 	}
-	
-	if openingHours != ""{
+
+	if openingHours != "" {
 		store.OpeningHours = json.RawMessage(openingHours)
-	}else{
+	} else {
 		store.OpeningHours = nil
 	}
-	
-	if prepTime.Valid{
+
+	if prepTime.Valid {
 		v := int(prepTime.Int32)
 		store.PrepTimeMin = &v
 	}
-	
-	if deliveryTime.Valid{
+
+	if deliveryTime.Valid {
 		v := int(deliveryTime.Int32)
 		store.DeliveryTimeMin = &v
 	}
-	
+
 	store.Status = stores.StoreStatus(status)
-	
+
 	return nil
-	
-	
+
 }

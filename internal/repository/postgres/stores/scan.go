@@ -24,13 +24,16 @@ type storeScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanStore(s storeScanner) (*stores.Store, error) {
+// scanStore le as colunas de storeColumns; destinos extras (contagens
+// da visao admin) podem vir depois dessas colunas na query.
+func scanStore(s storeScanner, extra ...any) (*stores.Store, error) {
 	store := &stores.Store{}
 	var openingHours string
 	var status string
 	var prepTime, deliveryTime pgtype.Int4
 
-	err := s.Scan(&store.ID, &store.Name, &store.Slug,
+	dests := []any{
+		&store.ID, &store.Name, &store.Slug,
 		&store.Description, &store.WhatsApp,
 		&store.AddressLine, &store.Neighborhood,
 		&store.City, &store.State, &store.LogoURL,
@@ -42,7 +45,8 @@ func scanStore(s storeScanner) (*stores.Store, error) {
 		&store.AcceptedPaymentMethods,
 		&status, &store.RejectionReason, &store.Paused,
 		&store.CreatedAt, &store.UpdatedAt,
-	)
+	}
+	err := s.Scan(append(dests, extra...)...)
 	if err != nil {
 		return nil, err
 	}

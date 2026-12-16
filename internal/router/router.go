@@ -38,8 +38,16 @@ import (
 	storeinviterepository "e-vendas/internal/repository/postgres/store_invites"
 	storeinviteusecase "e-vendas/internal/usecase/store_invites"
 
+	adminhandler "e-vendas/internal/handler/admin"
+	adminrepository "e-vendas/internal/repository/postgres/admin"
+	adminusecase "e-vendas/internal/usecase/admin"
+
+	storepaymenthandler "e-vendas/internal/handler/store_payments"
+	storepaymentrepository "e-vendas/internal/repository/postgres/store_payments"
+	storepaymentusecase "e-vendas/internal/usecase/store_payments"
 
 	"net/http"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -101,20 +109,31 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/users/{id}", auth(admin(userHandler.GetUserByID)))
 
 	storeRepository := repositorypostgre.NewStoreRepository(db)
-	storeUsecase := storeusecase.NewStoreUseCase(storeRepository)
+	storeUsecase := storeusecase.NewStoreUseCase(storeRepository, cfg.UploadDir)
 	storeHandler := storehandler.NewStoreHandler(storeUsecase)
 	r.HandleFunc("POST /api/v1/stores", auth(storeHandler.CreateStore))
 	r.HandleFunc("GET /api/v1/me/stores", auth(storeHandler.ListByUser))
 	r.HandleFunc("PUT /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.UpdateStore)))
-	r.HandleFunc("DELETE /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.DeleteStore)))
+	// Sem DELETE do dono: excluir loja e papel do admin (decisao do
+	// Rodrigo, 2026-12-15) — o dono so cria e edita a loja dele.
 	r.HandleFunc("GET /api/v1/stores/{store_id}", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.GetStoreByID)))
 	r.HandleFunc("GET /api/v1/stores/{store_id}/pix-qr", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.GetStorePixQR)))
 	r.HandleFunc("PUT /api/v1/stores/{store_id}/pix", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.UpdateStorePix)))
+	r.HandleFunc("PUT /api/v1/stores/{store_id}/pause", auth(middleware.RequireStoreMember(storeRepository)(storeHandler.UpdateStorePause)))
+	// Aprovacao de loja (admin da plataforma): fila ?status=pending e
+	// mudanca de situacao; aprovada, a loja entra no catalogo publico.
+	r.HandleFunc("GET /api/v1/admin/stores", auth(admin(storeHandler.ListAdminStores)))
+	r.HandleFunc("PATCH /api/v1/admin/stores/{store_id}/status", auth(admin(storeHandler.UpdateStoreStatus)))
+	// Pausar (ex.: falta de pagamento) e excluir tambem ficam com o
+	// admin: PUT pause liga/desliga "loja fechada"; DELETE apaga a
+	// loja quando ela nao tem pedidos (com pedidos responde 409).
+	r.HandleFunc("PUT /api/v1/admin/stores/{store_id}/pause", auth(admin(storeHandler.AdminPauseStore)))
+	r.HandleFunc("DELETE /api/v1/admin/stores/{store_id}", auth(admin(storeHandler.AdminDeleteStore)))
 	r.HandleFunc("GET /api/v1/public/stores", storeHandler.ListPublicStores)
 	r.HandleFunc("GET /api/v1/public/stores/{slug}", storeHandler.GetStoreBySlug)
 
 	productRepository := productrepository.NewProductRepository(db)
-	productUsecase := productusecase.NewProductUseCase(productRepository)
+	productUsecase := productusecase.NewProductUseCase(productRepository, cfg.UploadDir)
 	productHandler := producthandler.NewProductHandler(productUsecase)
 	r.HandleFunc("POST /api/v1/stores/{store_id}/products", auth(middleware.RequireStoreMember(storeRepository)(productHandler.CreateProduct)))
 	r.HandleFunc("GET /api/v1/stores/{store_id}/products", auth(middleware.RequireStoreMember(storeRepository)(productHandler.ListProducts)))
@@ -122,6 +141,10 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/stores/{store_id}/products/{product_id}", auth(middleware.RequireStoreMember(storeRepository)(productHandler.GetProductByID)))
 	r.HandleFunc("DELETE /api/v1/stores/{store_id}/products/{product_id}", auth(middleware.RequireStoreMember(storeRepository)(productHandler.DeleteProduct)))
 	r.HandleFunc("GET /api/v1/public/stores/{slug}/products", productHandler.ListPublicProductsBySlug)
+	// Foto do produto: lojista envia o arquivo (multipart "file") e
+	// recebe a URL curta para images[]; o arquivo e servido
+	// publicamente em /uploads/ (o catalogo do cliente exibe a foto).
+	r.HandleFunc("POST /api/v1/stores/{store_id}/products/images", auth(middleware.RequireStoreMember(storeRepository)(productHandler.UploadProductImage)))
 
 	// Adicionais por produto (product_extras): CRUD do lojista.
 	productExtraRepository := productextrarepository.NewProductExtraRepository(db)
@@ -173,7 +196,45 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/admin/categories", auth(admin(categoryHandler.ListCategories)))
 	r.HandleFunc("GET /api/v1/admin/categories/{id}", auth(admin(categoryHandler.GetCategoryByID)))
 	r.HandleFunc("PUT /api/v1/admin/categories/{id}", auth(admin(categoryHandler.UpdateCategory)))
+	r.HandleFunc("DELETE /api/v1/admin/categories/{id}", auth(admin(categoryHandler.DeleteCategory)))
 	r.HandleFunc("GET /api/v1/categories", categoryHandler.ListActiveCategories)
+
+	// Visao geral do admin: contadores agregados da plataforma numa
+	// resposta so (lojas por situacao, categorias, produtos, pedidos,
+	// usuarios) para a tela inicial do painel.
+	adminRepository := adminrepository.NewAdminRepository(db)
+	adminUsecase := adminusecase.NewAdminUseCase(adminRepository)
+	adminHandler := adminhandler.NewAdminHandler(adminUsecase)
+	r.HandleFunc("GET /api/v1/admin/overview", auth(admin(adminHandler.GetOverview)))
+
+	// Financeiro da plataforma: o que cada lojista paga AO admin
+	// (mensalidade + recebimentos lancados manualmente). So admin.
+	storePaymentRepository := storepaymentrepository.NewStorePaymentRepository(db)
+	storePaymentUsecase := storepaymentusecase.NewStorePaymentUseCase(storePaymentRepository)
+	storePaymentHandler := storepaymenthandler.NewStorePaymentHandler(storePaymentUsecase)
+	r.HandleFunc("PUT /api/v1/admin/stores/{store_id}/monthly-fee", auth(admin(storePaymentHandler.SetMonthlyFee)))
+	r.HandleFunc("PUT /api/v1/admin/stores/{store_id}/payment-due-day", auth(admin(storePaymentHandler.SetPaymentDueDay)))
+	r.HandleFunc("POST /api/v1/admin/stores/{store_id}/payments", auth(admin(storePaymentHandler.CreateStorePayment)))
+	r.HandleFunc("GET /api/v1/admin/finance/payments", auth(admin(storePaymentHandler.ListStorePayments)))
+	r.HandleFunc("DELETE /api/v1/admin/finance/payments/{id}", auth(admin(storePaymentHandler.DeleteStorePayment)))
+	r.HandleFunc("GET /api/v1/admin/finance/overview", auth(admin(storePaymentHandler.GetFinanceOverview)))
+
+	// Fotos de produto (publico): sem listagem de diretorio — pedido
+	// terminando em "/" (a pasta) responde 404.
+	uploads := http.FileServer(http.Dir(cfg.UploadDir))
+	r.HandleFunc("GET /uploads/", func(w http.ResponseWriter, r *http.Request) {
+		for _, seg := range strings.Split(strings.Trim(r.URL.Path, "/"), "/") {
+			if seg == ".." {
+				responses.ResponseError(w, http.StatusNotFound, "not_found", "arquivo nao encontrado")
+				return
+			}
+		}
+		if strings.HasSuffix(r.URL.Path, "/") {
+			responses.ResponseError(w, http.StatusNotFound, "not_found", "arquivo nao encontrado")
+			return
+		}
+		http.StripPrefix("/uploads/", uploads).ServeHTTP(w, r)
+	})
 
 	r.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		responses.JSON(w, http.StatusOK, struct {

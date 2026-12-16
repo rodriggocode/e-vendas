@@ -39,7 +39,7 @@ func (h *customerHandler) UpdateCustomer(w http.ResponseWriter, r *http.Request)
 	}
 
 	customer, err := h.customerCase.UpdateCustomer(r.Context(), storeID, r.PathValue("customer_id"), customerCase.UpdateInput{
-		Name: req.Name, Phone: req.Phone, Email: req.Email, TaxID: req.TaxID, Active: req.Active,
+		Name: req.Name, Phone: req.Phone, Email: req.Email, CpfCnpj: req.CpfCnpj, Active: req.Active,
 	})
 
 	if err != nil {

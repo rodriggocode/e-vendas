@@ -86,6 +86,7 @@ func (h *LoginHandler) Login(w http.ResponseWriter, r *http.Request) {
 		r.Context(),
 		request.Email,
 		request.Password,
+		request.Lembrar,
 	)
 
 	if err != nil {
@@ -112,10 +113,11 @@ func (h *LoginHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	response := LoginResponse{
-		ID:    user.ID,
-		Name:  user.Name,
-		Email: user.Email,
-		Token: token,
+		ID:              user.ID,
+		Name:            user.Name,
+		Email:           user.Email,
+		Token:           token,
+		IsPlatformAdmin: user.IsPlatformAdmin,
 	}
 
 	responses.JSON(w, http.StatusOK, response)

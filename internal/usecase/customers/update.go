@@ -8,11 +8,11 @@ import (
 )
 
 type UpdateInput struct {
-	Name   string
-	Phone  string
-	Email  string
-	TaxID  string
-	Active bool
+	Name    string
+	Phone   string
+	Email   string
+	CpfCnpj string
+	Active  bool
 }
 
 func (uc *CustomerUseCase) UpdateCustomer(ctx context.Context, storeID, customerID string, in UpdateInput) (*customers.Customer, error) {
@@ -21,7 +21,7 @@ func (uc *CustomerUseCase) UpdateCustomer(ctx context.Context, storeID, customer
 		Name:    strings.TrimSpace(in.Name),
 		Phone:   strings.TrimSpace(in.Phone),
 		Email:   strings.ToLower(strings.TrimSpace(in.Email)),
-		TaxID:   strings.TrimSpace(in.TaxID),
+		CpfCnpj: normalizeCpfCnpj(in.CpfCnpj),
 		Active:  in.Active,
 	}
 

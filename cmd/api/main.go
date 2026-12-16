@@ -6,7 +6,9 @@ import (
 	"e-vendas/internal/mailer"
 	"e-vendas/internal/repository/postgres"
 	orderrepository "e-vendas/internal/repository/postgres/orders"
+	storepaymentrepository "e-vendas/internal/repository/postgres/store_payments"
 	"e-vendas/internal/router"
+	storepaymentusecase "e-vendas/internal/usecase/store_payments"
 	"e-vendas/internal/worker"
 	"fmt"
 	"log"
@@ -45,6 +47,16 @@ func main() {
 		mailer.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFromEmail),
 	)
 	go notifyWorker.Start(ctx)
+
+	// Lembretes de cobranca da plataforma (SaaS): avisa o lojista
+	// dias antes do vencimento da mensalidade e quando vence sem
+	// pagar. Canal atual: e-mail do dono (Resend); WhatsApp entra
+	// quando houver provedor configurado.
+	billingWorker := worker.NewBillingReminderWorker(
+		storepaymentusecase.NewStorePaymentUseCase(storepaymentrepository.NewStorePaymentRepository(db)),
+		mailer.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFromEmail),
+	)
+	go billingWorker.Start(ctx)
 
 	r := router.Router(db, cfg)
 

@@ -28,7 +28,7 @@ func NewLoginUseCase(repository domain.LoginRepository, secretKey []byte) *Login
 	}
 }
 
-func (us *LoginUseCase) Login(ctx context.Context, email, password string) (domain.User, string, error) {
+func (us *LoginUseCase) Login(ctx context.Context, email, password string, lembrar bool) (domain.User, string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	user, err := us.repository.Login(ctx, email)
 	if err != nil {
@@ -55,7 +55,7 @@ func (us *LoginUseCase) Login(ctx context.Context, email, password string) (doma
 		return domain.User{}, "", ErrInactiveUser
 	}
 
-	token, err := security.GenerationToken(user.ID, us.secretKey)
+	token, err := security.GenerationTokenLembrar(user.ID, us.secretKey, lembrar)
 	if err != nil {
 		return domain.User{}, "", fmt.Errorf("gerar token: %w", err)
 	}

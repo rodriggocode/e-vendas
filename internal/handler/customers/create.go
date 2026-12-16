@@ -47,7 +47,7 @@ func (h *customerHandler) CreateCustomer(w http.ResponseWriter, r *http.Request)
 	}
 
 	customer, err := h.customerCase.CreateCustomer(r.Context(), storeID, customerCase.CreateInput{
-		Name: req.Name, Phone: req.Phone, Email: req.Email, TaxID: req.TaxID,
+		Name: req.Name, Phone: req.Phone, Email: req.Email, CpfCnpj: req.CpfCnpj,
 	})
 
 	if err != nil {

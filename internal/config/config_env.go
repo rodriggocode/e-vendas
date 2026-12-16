@@ -34,6 +34,13 @@ type Config struct {
 	ResendAPIKey    string
 	ResendFromEmail string
 	FrontURL        string
+
+	// UploadDir e a pasta onde as fotos de produto enviadas pelo
+	// lojista sao gravadas (UPLOAD_DIR); o conteudo e servido
+	// publicamente em /uploads/{store_id}/{arquivo}. Em producao
+	// (Render), disco local e efemero: trocar por storage de objetos
+	// quando o volume nao puder ser persistido.
+	UploadDir string
 }
 
 // Defaults do rate limit: burst menor que a taxa, para negar rajada.
@@ -104,6 +111,11 @@ func Load() (*Config, error) {
 	}
 	frontURL = strings.TrimRight(frontURL, "/")
 
+	uploadDir := os.Getenv("UPLOAD_DIR")
+	if uploadDir == "" {
+		uploadDir = "uploads"
+	}
+
 	trusted := listaDeEnv("TRUSTED_PROXIES")
 	for _, cidr := range trusted {
 		if _, _, err := net.ParseCIDR(cidr); err != nil {
@@ -124,6 +136,7 @@ func Load() (*Config, error) {
 		ResendAPIKey:         os.Getenv("RESEND_KEY"),
 		ResendFromEmail:      resendFrom,
 		FrontURL:             frontURL,
+		UploadDir:            uploadDir,
 	}, nil
 }
 

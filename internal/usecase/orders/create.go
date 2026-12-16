@@ -20,7 +20,7 @@ func (uc *OrderUseCase) CreateOrder(ctx context.Context, storeID string, userID 
 		return nil, invalid("fulfillment_type deve ser pickup ou delivery")
 	}
 	payment := strings.TrimSpace(in.PaymentMethod)
-	if payment != "pix" && payment != "cash" && payment != "card_on_delivery" {
+	if payment != "pix" && payment != "cash" && payment != "credit_card" && payment != "debit_card" && payment != "card_on_delivery" {
 		return nil, invalid("payment_method invalido")
 	}
 	// Resolve o fulfillment efetivo de cada item antes de validar/mesclar.

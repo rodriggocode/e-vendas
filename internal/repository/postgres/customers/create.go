@@ -22,7 +22,7 @@ func NewCustomerRepository(db *pgxpool.Pool) *CustomerRepository {
 }
 
 const customerColumns = `id, store_id, user_id, name,
-	COALESCE(phone, ''), COALESCE(email, ''), COALESCE(tax_id, ''),
+	COALESCE(phone, ''), COALESCE(email, ''), COALESCE(cpf_cnpj, ''),
 	active, created_at, updated_at`
 
 type customerScanner interface {
@@ -33,7 +33,7 @@ func scanCustomer(s customerScanner) (*customers.Customer, error) {
 	c := &customers.Customer{}
 	var userID pgtype.Int4
 	err := s.Scan(&c.ID, &c.StoreID, &userID, &c.Name,
-		&c.Phone, &c.Email, &c.TaxID, &c.Active, &c.CreatedAt, &c.UpdatedAt)
+		&c.Phone, &c.Email, &c.CpfCnpj, &c.Active, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -68,10 +68,10 @@ func mapCustomerErr(ctx context.Context, op string, err error) error {
 
 func (repo *CustomerRepository) CreateCustomer(ctx context.Context, storeID string, customer *customers.Customer) error {
 	created, err := scanCustomer(repo.db.QueryRow(ctx, `
-		INSERT INTO customers (store_id, name, phone, email, tax_id)
+		INSERT INTO customers (store_id, name, phone, email, cpf_cnpj)
 		VALUES ($1::uuid, $2, NULLIF($3, ''), NULLIF($4, ''), NULLIF($5, ''))
 		RETURNING `+customerColumns, storeID, customer.Name,
-		customer.Phone, customer.Email, customer.TaxID))
+		customer.Phone, customer.Email, customer.CpfCnpj))
 	if err != nil {
 		return mapCustomerErr(ctx, "customers.create", err)
 	}
