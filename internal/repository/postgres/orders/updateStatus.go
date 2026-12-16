@@ -53,23 +53,23 @@ func (repo *OrderRepository) UpdateOrderStatus(ctx context.Context, storeID, ord
 	// nada de nome de coluna concatenado na SQL (mesmo vindo do mapa
 	// fixo, a consulta fica 100% com parametros).
 	if toStatus == orders.StatusCancelled && note != "" {
-		_, err = tx.Exec(ctx, `UPDATE orders SET status = $3,
-			confirmed_at = CASE WHEN $3 = 'confirmed' THEN CURRENT_TIMESTAMP ELSE confirmed_at END,
-			preparing_at = CASE WHEN $3 = 'preparing' THEN CURRENT_TIMESTAMP ELSE preparing_at END,
-			ready_at = CASE WHEN $3 = 'ready' THEN CURRENT_TIMESTAMP ELSE ready_at END,
-			out_for_delivery_at = CASE WHEN $3 = 'out_for_delivery' THEN CURRENT_TIMESTAMP ELSE out_for_delivery_at END,
-			delivered_at = CASE WHEN $3 = 'delivered' THEN CURRENT_TIMESTAMP ELSE delivered_at END,
-			cancelled_at = CASE WHEN $3 = 'cancelled' THEN CURRENT_TIMESTAMP ELSE cancelled_at END,
+		_, err = tx.Exec(ctx, `UPDATE orders SET status = $3::text,
+			confirmed_at = CASE WHEN $3::text = 'confirmed' THEN CURRENT_TIMESTAMP ELSE confirmed_at END,
+			preparing_at = CASE WHEN $3::text = 'preparing' THEN CURRENT_TIMESTAMP ELSE preparing_at END,
+			ready_at = CASE WHEN $3::text = 'ready' THEN CURRENT_TIMESTAMP ELSE ready_at END,
+			out_for_delivery_at = CASE WHEN $3::text = 'out_for_delivery' THEN CURRENT_TIMESTAMP ELSE out_for_delivery_at END,
+			delivered_at = CASE WHEN $3::text = 'delivered' THEN CURRENT_TIMESTAMP ELSE delivered_at END,
+			cancelled_at = CASE WHEN $3::text = 'cancelled' THEN CURRENT_TIMESTAMP ELSE cancelled_at END,
 			cancel_reason = $4
 			WHERE id = $1::uuid AND store_id = $2::uuid`, orderID, storeID, toStatus, note)
 	} else {
-		_, err = tx.Exec(ctx, `UPDATE orders SET status = $3,
-			confirmed_at = CASE WHEN $3 = 'confirmed' THEN CURRENT_TIMESTAMP ELSE confirmed_at END,
-			preparing_at = CASE WHEN $3 = 'preparing' THEN CURRENT_TIMESTAMP ELSE preparing_at END,
-			ready_at = CASE WHEN $3 = 'ready' THEN CURRENT_TIMESTAMP ELSE ready_at END,
-			out_for_delivery_at = CASE WHEN $3 = 'out_for_delivery' THEN CURRENT_TIMESTAMP ELSE out_for_delivery_at END,
-			delivered_at = CASE WHEN $3 = 'delivered' THEN CURRENT_TIMESTAMP ELSE delivered_at END,
-			cancelled_at = CASE WHEN $3 = 'cancelled' THEN CURRENT_TIMESTAMP ELSE cancelled_at END
+		_, err = tx.Exec(ctx, `UPDATE orders SET status = $3::text,
+			confirmed_at = CASE WHEN $3::text = 'confirmed' THEN CURRENT_TIMESTAMP ELSE confirmed_at END,
+			preparing_at = CASE WHEN $3::text = 'preparing' THEN CURRENT_TIMESTAMP ELSE preparing_at END,
+			ready_at = CASE WHEN $3::text = 'ready' THEN CURRENT_TIMESTAMP ELSE ready_at END,
+			out_for_delivery_at = CASE WHEN $3::text = 'out_for_delivery' THEN CURRENT_TIMESTAMP ELSE out_for_delivery_at END,
+			delivered_at = CASE WHEN $3::text = 'delivered' THEN CURRENT_TIMESTAMP ELSE delivered_at END,
+			cancelled_at = CASE WHEN $3::text = 'cancelled' THEN CURRENT_TIMESTAMP ELSE cancelled_at END
 			WHERE id = $1::uuid AND store_id = $2::uuid`, orderID, storeID, toStatus)
 	}
 	if err != nil {
