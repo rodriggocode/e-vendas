@@ -45,10 +45,10 @@ type Order struct {
 	Items   []OrderItem          `json:"items,omitempty"`
 	History []OrderStatusHistory `json:"history,omitempty"`
 
-	// CustomerName/CustomerPhone são o snapshot de cadastro usado na
-	// criação (request ou o da conta logada); não são colunas do pedido.
-	CustomerName  string `json:"-"`
-	CustomerPhone string `json:"-"`
+	// CustomerName/CustomerPhone vêm do cadastro do cliente (JOIN customers)
+	// nas consultas; na criação são o snapshot do request ou da conta logada.
+	CustomerName  string `json:"customer_name,omitempty"`
+	CustomerPhone string `json:"customer_phone,omitempty"`
 }
 
 // OrderItem espelha order_items: nome e preço são snapshot da compra,

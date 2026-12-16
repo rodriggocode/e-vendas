@@ -31,9 +31,9 @@ const orderColumns = `o.id, o.store_id, s.name, s.slug, o.customer_id, o.number,
 	o.paid_at, o.subtotal_cents, o.discount_cents, o.shipping_cents, o.total_cents,
 	COALESCE(o.notes, ''), o.shipping_address, o.change_for_cents, COALESCE(o.cancel_reason, ''),
 	o.confirmed_at, o.preparing_at, o.ready_at, o.out_for_delivery_at, o.delivered_at,
-	o.cancelled_at, o.created_at, o.updated_at`
+	o.cancelled_at, o.created_at, o.updated_at, COALESCE(c.name, ''), COALESCE(c.phone, '')`
 
-const orderFrom = `FROM orders o JOIN stores s ON s.id = o.store_id `
+const orderFrom = `FROM orders o JOIN stores s ON s.id = o.store_id LEFT JOIN customers c ON c.id = o.customer_id `
 
 type orderScanner interface {
 	Scan(dest ...any) error
@@ -59,7 +59,7 @@ func scanOrder(s orderScanner, extrasDestination ...any) (*orders.Order, error) 
 		&paidAt, &o.SubtotalCents, &o.DiscountCents, &o.ShippingCents, &o.TotalCents,
 		&o.Notes, &addr, &changeFor, &o.CancelReason,
 		&confirmedAt, &preparingAt, &readyAt, &outAt, &deliveredAt, &cancelledAt,
-		&o.CreatedAt, &o.UpdatedAt}
+		&o.CreatedAt, &o.UpdatedAt, &o.CustomerName, &o.CustomerPhone}
 	dest = append(dest, extrasDestination...)
 	err := s.Scan(dest...)
 	if err != nil {
