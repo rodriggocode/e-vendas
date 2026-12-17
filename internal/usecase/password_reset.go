@@ -13,18 +13,19 @@ import (
 	"time"
 
 	"e-vendas/internal/domain"
+	logindomain "e-vendas/internal/domain/login"
 	"e-vendas/internal/mailer"
 	"e-vendas/internal/security"
 )
 
 type PasswordResetUseCase struct {
-	users    domain.LoginRepository
+	users    logindomain.Repository
 	resets   domain.PasswordResetRepository
 	mailer   mailer.Mailer
 	frontURL string
 }
 
-func NewPasswordResetUseCase(users domain.LoginRepository, resets domain.PasswordResetRepository, m mailer.Mailer, frontURL string) *PasswordResetUseCase {
+func NewPasswordResetUseCase(users logindomain.Repository, resets domain.PasswordResetRepository, m mailer.Mailer, frontURL string) *PasswordResetUseCase {
 	return &PasswordResetUseCase{
 		users:    users,
 		resets:   resets,

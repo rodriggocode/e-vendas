@@ -3,8 +3,10 @@ package orders
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 
+	"e-vendas/internal/domain"
 	"e-vendas/internal/domain/orders"
 )
 
@@ -101,16 +103,25 @@ func (uc *OrderUseCase) CreateOrder(ctx context.Context, storeID string, userID 
 		CustomerPhone:   strings.TrimSpace(in.CustomerPhone),
 		Items:           merged,
 	}
-	tracking, err := newTrackingCode()
-	if err != nil {
-		return nil, err
-	}
-	order.TrackingCode = strings.ToUpper(tracking)
+	// Código curto (#7K2V) pode colidir raramente com outro pedido; a
+	// constraint UNIQUE devolve ErrConflict e a gente sorteia de novo.
+	var err error
+	for tentativa := 0; tentativa < 5; tentativa++ {
+		tracking, terr := newTrackingCode()
+		if terr != nil {
+			return nil, terr
+		}
+		order.TrackingCode = tracking
 
-	if err := uc.repo.CreateOrder(ctx, storeID, userID, order); err != nil {
-		return nil, err
+		err = uc.repo.CreateOrder(ctx, storeID, userID, order)
+		if err == nil {
+			return order, nil
+		}
+		if !errors.Is(err, domain.ErrConflict) {
+			return nil, err
+		}
 	}
-	return order, nil
+	return nil, err
 }
 
 // mergeItems soma quantidades do mesmo produto+cor+tamanho+forma de

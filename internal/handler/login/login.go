@@ -1,20 +1,27 @@
-package handler
+package login
 
 import (
-	"e-vendas/internal/responses"
-	"e-vendas/internal/usecase"
 	"encoding/json"
 	"errors"
 	"io"
+	"math"
 	"mime"
+	"net"
 	"net/http"
+	"strconv"
+
+	logindomain "e-vendas/internal/domain/login"
+	"e-vendas/internal/handler/login/dto"
+	"e-vendas/internal/handler/shared"
+	"e-vendas/internal/responses"
+	loginusecase "e-vendas/internal/usecase/login"
 )
 
 type LoginHandler struct {
-	loginUseCase *usecase.LoginUseCase
+	loginUseCase *loginusecase.LoginUseCase
 }
 
-func NewLoginHandler(loginUsecase *usecase.LoginUseCase) *LoginHandler {
+func NewLoginHandler(loginUsecase *loginusecase.LoginUseCase) *LoginHandler {
 	return &LoginHandler{loginUseCase: loginUsecase}
 }
 
@@ -34,7 +41,7 @@ func (h *LoginHandler) Login(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
 
-	var request LoginRequest
+	var request dto.LoginRequest
 
 	err = decoder.Decode(&request)
 	if err != nil {
@@ -87,22 +94,38 @@ func (h *LoginHandler) Login(w http.ResponseWriter, r *http.Request) {
 		request.Email,
 		request.Password,
 		request.Lembrar,
+		ipDaRequisicao(r),
 	)
 
 	if err != nil {
-		if errors.Is(err, usecase.ErrInvalidCredentials) ||
-			errors.Is(err, usecase.ErrInactiveUser) {
+		var tooMany *logindomain.TooManyAttemptsError
+		if errors.As(err, &tooMany) {
+			segundos := int(math.Ceil(tooMany.RetryAfter.Seconds()))
+			if segundos < 1 {
+				segundos = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(segundos))
+			responses.ResponseError(
+				w,
+				http.StatusTooManyRequests,
+				"rate_limited",
+				"muitas tentativas de login, tente novamente em instantes",
+			)
+			return
+		}
+
+		if errors.Is(err, logindomain.ErrInvalidCredentials) ||
+			errors.Is(err, logindomain.ErrInactiveUser) {
 			responses.ResponseError(
 				w,
 				http.StatusUnauthorized,
 				"invalid_credentials",
 				"email ou senha invalidos",
 			)
-
 			return
 		}
 
-		logErroInterno(r.Context(), "users.login", err, 0)
+		shared.LogErroInterno(r.Context(), "users.login", err, 0)
 		responses.ResponseError(
 			w,
 			http.StatusInternalServerError,
@@ -112,7 +135,7 @@ func (h *LoginHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response := LoginResponse{
+	response := dto.LoginResponse{
 		ID:              user.ID,
 		Name:            user.Name,
 		Email:           user.Email,
@@ -121,5 +144,14 @@ func (h *LoginHandler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	responses.JSON(w, http.StatusOK, response)
+}
 
+// ipDaRequisicao pega o IP do peer (sem confiar em X-Forwarded-For). Serve
+// so para registrar o historico de tentativas em login_attempts.
+func ipDaRequisicao(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }

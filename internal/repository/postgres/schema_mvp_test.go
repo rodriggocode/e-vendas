@@ -186,7 +186,7 @@ func TestSchemaMVP_TrackingCodeCurtoRejeitado(t *testing.T) {
 	_, err := pool.Exec(ctx, `
 		INSERT INTO orders (store_id, customer_id, tracking_code, fulfillment_type,
 		                    payment_method, subtotal_cents, total_cents)
-		VALUES ($1, $2, 'curto', 'pickup', 'pix', 1000, 1000)`, loja, cliente)
+		VALUES ($1, $2, '#1A', 'pickup', 'pix', 1000, 1000)`, loja, cliente)
 	if err == nil {
 		t.Fatal("tracking_code curto foi aceito; a entropia mínima não está sendo exigida")
 	}

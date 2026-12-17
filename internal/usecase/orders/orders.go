@@ -2,7 +2,6 @@ package orders
 
 import (
 	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 
 	"e-vendas/internal/domain"
@@ -50,12 +49,20 @@ type CreateInput struct {
 	CustomerPhone string
 }
 
+// newTrackingCode gera o código público curto do pedido no formato "#001V":
+// "#" + 4 caracteres aleatórios (A-Z, 0-9). A unicidade é garantida pelo
+// banco; CreateOrder tenta de novo se houver colisão.
 func newTrackingCode() (string, error) {
-	b := make([]byte, 12)
+	const alfabeto = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+	b := make([]byte, 4)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
-	return "EV" + hex.EncodeToString(b), nil
+	out := []byte{'#'}
+	for _, v := range b {
+		out = append(out, alfabeto[int(v)%len(alfabeto)])
+	}
+	return string(out), nil
 }
 
 func normalizePage(page, perPage int) (int, int) {

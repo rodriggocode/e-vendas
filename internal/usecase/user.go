@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"e-vendas/internal/domain"
+	logindomain "e-vendas/internal/domain/login"
 	"e-vendas/internal/security"
 	"net/mail"
 	"strings"
@@ -24,10 +25,10 @@ func NewUserUsecase(repo domain.UserRepository) *UserCase {
 }
 
 type LoginUsecase struct {
-	login domain.LoginRepository
+	login logindomain.Repository
 }
 
-func NewLogin(login domain.LoginRepository) *LoginUsecase {
+func NewLogin(login logindomain.Repository) *LoginUsecase {
 	return &LoginUsecase{login: login}
 }
 

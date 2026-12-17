@@ -30,6 +30,10 @@ import (
 	orderrepository "e-vendas/internal/repository/postgres/orders"
 	orderusecase "e-vendas/internal/usecase/orders"
 
+	loginhandler "e-vendas/internal/handler/login"
+	loginrepository "e-vendas/internal/repository/postgres/login"
+	loginusecase "e-vendas/internal/usecase/login"
+
 	customerhandler "e-vendas/internal/handler/customers"
 	customerrepository "e-vendas/internal/repository/postgres/customers"
 	customerusecase "e-vendas/internal/usecase/customers"
@@ -79,9 +83,9 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	auth := middleware.Authentication(cfg.SecretKey, userRepository)
 	userUsecase := usecase.NewUserUsecase(userRepository)
 	userHandler := handler.NewUserHandler(userUsecase)
-	loginRepsitory := postgres.NewLoginRepository(db)
-	loginUsecase := usecase.NewLoginUseCase(loginRepsitory, cfg.SecretKey)
-	loginHandler := handler.NewLoginHandler(loginUsecase)
+	loginRepsitory := loginrepository.NewLoginRepository(db)
+	loginUsecase := loginusecase.NewLoginUseCase(loginRepsitory, cfg.SecretKey)
+	loginHandler := loginhandler.NewLoginHandler(loginUsecase)
 	passwordResetRepository := postgres.NewPasswordResetRepository(db)
 	passwordResetUsecase := usecase.NewPasswordResetUseCase(loginRepsitory, passwordResetRepository, mailer.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFromEmail), cfg.FrontURL)
 	passwordResetHandler := handler.NewPasswordResetHandler(passwordResetUsecase)

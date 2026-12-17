@@ -72,15 +72,20 @@ func (m *ResendMailer) SendOrderStatus(ctx context.Context, to, storeName string
 	if label == "" {
 		label = status
 	}
-	subject := fmt.Sprintf("Pedido #%d %s — %s", orderNumber, label, storeName)
-	body := fmt.Sprintf("Seu pedido #%d na %s foi %s.\nCódigo de acompanhamento: %s\n", orderNumber, storeName, label, trackingCode)
+	// O "nome do pedido" para o cliente é o código curto (#7K2V), o mesmo
+	// que aparece na tela de acompanhamento.
+	nomePedido := trackingCode
+	if len(nomePedido) > 0 && nomePedido[0] != '#' {
+		nomePedido = "#" + nomePedido
+	}
+	subject := fmt.Sprintf("Seu pedido %s — %s — %s", nomePedido, label, storeName)
+	body := fmt.Sprintf("Seu pedido %s na %s foi %s.\n", nomePedido, storeName, label)
 	params := &sendEmailRequest{
 		From:    m.from,
 		To:      []string{to},
 		Subject: subject,
-		Html: "<p>Seu pedido <strong>#" + fmt.Sprint(orderNumber) + "</strong> na " +
-			html.EscapeString(storeName) + " foi <strong>" + html.EscapeString(label) + "</strong>.</p>" +
-			"<p>Código de acompanhamento: " + html.EscapeString(trackingCode) + "</p>",
+		Html: "<p>Seu pedido <strong>" + html.EscapeString(nomePedido) + "</strong> na " +
+			html.EscapeString(storeName) + " foi <strong>" + html.EscapeString(label) + "</strong>.</p>",
 		Text: body,
 	}
 	if err := m.client.SendWithContext(ctx, params); err != nil {
