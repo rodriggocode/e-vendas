@@ -36,8 +36,8 @@ func (uc *StoreUseCase) CreateStore(ctx context.Context, ownerID int, in CreateI
 		City:        strings.TrimSpace(in.City),
 		State:       "MA",
 
-		// o banco exige 1 forma de entrega e 1 meio de pagamento:
 		AcceptsPickup:          true,
+		AcceptsDelivery:        false,
 		AcceptedPaymentMethods: []string{"pix", "cash"},
 	}
 

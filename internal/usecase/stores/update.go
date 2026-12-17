@@ -73,10 +73,6 @@ func validateUpdate(s *stores.Store) error {
 		return &domain.ValidationError{Message: "bairro deve ter no máximo 100 caracteres"}
 	}
 
-	if !s.AcceptsPickup && !s.AcceptsDelivery {
-		return &domain.ValidationError{Message: "a loja precisa aceitar retirada ou entrega"}
-	}
-
 	if len(s.AcceptedPaymentMethods) == 0 {
 		return &domain.ValidationError{Message: "informe pelo menos uma forma de pagamento"}
 	}
