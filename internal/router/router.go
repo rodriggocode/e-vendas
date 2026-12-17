@@ -50,6 +50,10 @@ import (
 	storepaymentrepository "e-vendas/internal/repository/postgres/store_payments"
 	storepaymentusecase "e-vendas/internal/usecase/store_payments"
 
+	addresshandler "e-vendas/internal/handler/addresses"
+	addressrepository "e-vendas/internal/repository/postgres/addresses"
+	addressusecase "e-vendas/internal/usecase/addresses"
+
 	"net/http"
 	"strings"
 
@@ -223,6 +227,14 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("DELETE /api/v1/admin/finance/payments/{id}", auth(admin(storePaymentHandler.DeleteStorePayment)))
 	r.HandleFunc("GET /api/v1/admin/finance/overview", auth(admin(storePaymentHandler.GetFinanceOverview)))
 
+	addressRepository := addressrepository.NewAddressRepository(db)
+	addressUsecase := addressusecase.NewAddressUseCase(addressRepository)
+	addressHandler := addresshandler.NewAddressHandler(addressUsecase)
+
+	r.HandleFunc("POST /api/v1/customers/{customer_id}/addresses", auth(addressHandler.CreateAddress))
+	r.HandleFunc("GET /api/v1/customers/{customer_id}/addresses", auth(addressHandler.ListAddresses))
+	r.HandleFunc("PATCH /api/v1/customers/{customer_id}/addresses/{address_id}", auth(addressHandler.UpdateAddress))
+	r.HandleFunc("DELETE /api/v1/customers/{customer_id}/addresses/{address_id}", auth(addressHandler.DeleteAddress))
 	// Fotos de produto (publico): sem listagem de diretorio — pedido
 	// terminando em "/" (a pasta) responde 404.
 	uploads := http.FileServer(http.Dir(cfg.UploadDir))
