@@ -34,7 +34,12 @@ type CreateInput struct {
 // credito (decisao do Rodrigo, 2026-12-15) — espelha o CHECK da
 // migration 000031.
 var metodosAceitos = map[string]bool{
-	"pix": true, "debit": true, "cash": true, "credit": true,
+	"pix":        true,
+	"debit":      true,
+	"cash":       true,
+	"credit":     true,
+	"asaac":      true,
+	"installment": true,
 }
 
 // CreateStorePayment lanca um recebimento do lojista para a
@@ -73,6 +78,11 @@ func (uc *StorePaymentUseCase) CreateStorePayment(ctx context.Context, adminID i
 	slog.InfoContext(ctx, "auditoria: recebimento de lojista lancado",
 		"op", "store_payments.create", "user_id", adminID, "store_id", storeID,
 		"amount_cents", in.AmountCents, "method", method)
+
+	// Se for asaac, sincroniza cliente e cobrança no Asaac
+	if method == "asaac" {
+		uc.sincronizarAsaac(ctx, storeID, in.AmountCents, notes)
+	}
 
 	uc.reabrirSeQuitouPeloSistema(ctx, adminID, storeID, paidAt)
 	return payment, nil
@@ -160,4 +170,17 @@ func parseMonth(month string) (time.Time, error) {
 		return time.Time{}, &domain.ValidationError{Message: "mes invalido: use o formato AAAA-MM"}
 	}
 	return t, nil
+}
+
+// sincronizarAsaac integra o recebimento com a API do Asaac.
+// Cria cliente e gera cobranca/PIX na conta do lojista (sandbox ou producao).
+func (uc *StorePaymentUseCase) sincronizarAsaac(ctx context.Context, storeID string, amountCents int64, notes string) {
+	// TODO: Implementar comunicacao real com Asaac API
+	// - Buscar cliente por email/loja
+	// - Criar cliente se nao existir
+	// - Gerar cobranca do tipo PIX ou boleto
+	// - Atualizar status no sistema
+
+	slog.WarnContext(ctx, "integracao: sincronizacao Asaac chamada (placeholder)",
+		"store_id", storeID, "amount_cents", amountCents, "notes", notes)
 }
