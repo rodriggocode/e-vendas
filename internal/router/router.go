@@ -235,6 +235,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/customers/{customer_id}/addresses", auth(addressHandler.ListAddresses))
 	r.HandleFunc("PATCH /api/v1/customers/{customer_id}/addresses/{address_id}", auth(addressHandler.UpdateAddress))
 	r.HandleFunc("DELETE /api/v1/customers/{customer_id}/addresses/{address_id}", auth(addressHandler.DeleteAddress))
+	r.HandleFunc("GET /api/v1/customers/{customer_id}/addresses/{address_id}", auth(addressHandler.GetAddress))
 	// Fotos de produto (publico): sem listagem de diretorio — pedido
 	// terminando em "/" (a pasta) responde 404.
 	uploads := http.FileServer(http.Dir(cfg.UploadDir))
