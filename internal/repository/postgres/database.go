@@ -16,7 +16,7 @@ func Open(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 	// Isolamento padrao READ COMMITTED (o do pool) é premissa do
 	// orders_assign_number (migrations/000010): o advisory lock serializa a
 	// criacao da sequence e o to_regclass so enxerga a sequence depois do
-	// commit da transacao que a criou. Se mudar o isolamento aqui, revise o
+	// commit da transacao que a criada. Se mudar o isolamento aqui, revise o
 	// trigger antes de subir.
 	cfg.MaxConns = 10
 	cfg.MinConns = 2

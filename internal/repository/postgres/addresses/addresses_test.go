@@ -12,6 +12,8 @@ import (
 
 	"e-vendas/internal/domain"
 	"e-vendas/internal/domain/addresses"
+
+	"e-vendas/internal/repository/postgres"
 )
 
 func novaPoolDeTeste(t *testing.T) *pgxpool.Pool {
@@ -25,7 +27,7 @@ func novaPoolDeTeste(t *testing.T) *pgxpool.Pool {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	pool, err := pgxpool.Open(ctx, databaseURL)
+	pool, err := postgres.Open(ctx, databaseURL)
 	if err != nil {
 		t.Fatalf("abrindo pool: %v", err)
 	}
@@ -66,7 +68,8 @@ func TestCreateAddress_InsereERetornaID(t *testing.T) {
 	pool := novaPoolDeTeste(t)
 	repo := NewAddressRepository(pool)
 
-	customerID := "test-customer-1"
+	// Usar customer ID como texto simples (o repo armazena como string)
+	customerID := "customer-001"
 	label := "Casa"
 
 	a := &addresses.Address{
@@ -112,7 +115,7 @@ func TestCreateAddress_SQLInjectionLiteralmente(t *testing.T) {
 	pool := novaPoolDeTeste(t)
 	repo := NewAddressRepository(pool)
 
-	customerID := "test-customer-2"
+	customerID := "customer-002"
 	label := "Robert'); DROP TABLE customer_addresses; --"
 
 	a := &addresses.Address{
@@ -149,7 +152,7 @@ func TestCreateAddress_ContextoCanceladoRetornaErro(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	customerID := "test-customer-3"
+	customerID := "customer-003"
 	a := &addresses.Address{
 		CustomerID: customerID,
 		Label:      "Teste Contexto",
@@ -170,7 +173,7 @@ func TestGetAddress_Encontrado(t *testing.T) {
 	pool := novaPoolDeTeste(t)
 	repo := NewAddressRepository(pool)
 
-	customerID := "test-customer-4"
+	customerID := "customer-004"
 	a := enderecoUnico(t, pool, customerID, "Casa")
 
 	stored, err := repo.GetAddress(context.Background(), customerID, a.ID)
@@ -189,7 +192,7 @@ func TestGetAddress_NaoEncontrado(t *testing.T) {
 	pool := novaPoolDeTeste(t)
 	repo := NewAddressRepository(pool)
 
-	_, err := repo.GetAddress(context.Background(), "non-existent", "non-existent-id")
+	_, err := repo.GetAddress(context.Background(), "customer-001", "00000000-0000-0000-0000-000000000000")
 	if err == nil {
 		t.Fatal("GetAddress deveria retornar erro para ID inexistente")
 	}
@@ -215,7 +218,7 @@ func TestListAddressesByCliente_ComEnderecos(t *testing.T) {
 	pool := novaPoolDeTeste(t)
 	repo := NewAddressRepository(pool)
 
-	customerID := "test-customer-5"
+	customerID := "customer-005"
 
 	a1 := &addresses.Address{
 		CustomerID: customerID,
@@ -265,7 +268,7 @@ func TestCreateAddress_ErroDeBancoNaoExposParametros(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	customerID := "test-customer-6"
+	customerID := "customer-006"
 	a := &addresses.Address{
 		CustomerID: customerID,
 		Label:      "$2a$10$hash-sentinel-dev54",
@@ -277,14 +280,15 @@ func TestCreateAddress_ErroDeBancoNaoExposParametros(t *testing.T) {
 		PostalCode: "00000-000",
 	}
 
-	if err := repo.CreateAddress(ctx, a); err == nil {
+	errRepo := repo.CreateAddress(ctx, a)
+	if errRepo == nil {
 		t.Fatal("CreateAddress com contexto cancelado deveria falhar")
 	}
 
 	perigosos := []string{customerID, a.Label, a.RecipientName, a.AddressLine, a.City, "$2a$10$hash-sentinel-dev54", "INSERT INTO customer_addresses"}
 	for _, segredo := range perigosos {
-		if strings.Contains(err.Error(), segredo) {
-			t.Errorf("erro vazou %q: %v", segredo, err)
+		if strings.Contains(errRepo.Error(), segredo) {
+			t.Errorf("erro vazou %q: %v", segredo, errRepo)
 		}
 	}
 }
@@ -293,7 +297,7 @@ func TestCreateAddress_UniqueConstraint(t *testing.T) {
 	pool := novaPoolDeTeste(t)
 	repo := NewAddressRepository(pool)
 
-	customerID := "test-customer-7"
+	customerID := "customer-007"
 	a1 := &addresses.Address{
 		CustomerID: customerID,
 		Label:      "Casa Única",

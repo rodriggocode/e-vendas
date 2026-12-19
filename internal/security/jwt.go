@@ -241,6 +241,11 @@ func extractToken(r *http.Request) string {
 		return parts[1]
 	}
 
+	// Fallback: token enviado pelo cookie HttpOnly definido no login.
+	if cookie, err := r.Cookie("access_token"); err == nil && cookie.Value != "" {
+		return cookie.Value
+	}
+
 	return ""
 }
 

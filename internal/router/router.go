@@ -54,6 +54,10 @@ import (
 	addressrepository "e-vendas/internal/repository/postgres/addresses"
 	addressusecase "e-vendas/internal/usecase/addresses"
 
+	storeuserhandler "e-vendas/internal/handler/store_users"
+	storeuserrepository "e-vendas/internal/repository/postgres/store_users"
+	storeuserusecase "e-vendas/internal/usecase/store_users"
+
 	"net/http"
 	"strings"
 
@@ -89,7 +93,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	userHandler := handler.NewUserHandler(userUsecase)
 	loginRepsitory := loginrepository.NewLoginRepository(db)
 	loginUsecase := loginusecase.NewLoginUseCase(loginRepsitory, cfg.SecretKey)
-	loginHandler := loginhandler.NewLoginHandler(loginUsecase)
+	loginHandler := loginhandler.NewLoginHandler(loginUsecase, !strings.HasPrefix(cfg.FrontURL, "http://localhost") && !strings.HasPrefix(cfg.FrontURL, "http://127.0.0.1"))
 	passwordResetRepository := postgres.NewPasswordResetRepository(db)
 	passwordResetUsecase := usecase.NewPasswordResetUseCase(loginRepsitory, passwordResetRepository, mailer.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFromEmail), cfg.FrontURL)
 	passwordResetHandler := handler.NewPasswordResetHandler(passwordResetUsecase)
@@ -139,6 +143,19 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("DELETE /api/v1/admin/stores/{store_id}", auth(admin(storeHandler.AdminDeleteStore)))
 	r.HandleFunc("GET /api/v1/public/stores", storeHandler.ListPublicStores)
 	r.HandleFunc("GET /api/v1/public/stores/{slug}", storeHandler.GetStoreBySlug)
+
+	// Vendedores/funcionarios da loja: CRUD por loja (dono cadastra,
+	// dono edita/exclui, membro da loja lista). Rotas sob
+	// /api/v1/stores/{store_id}/vendedores.
+	storeUserRepository := storeuserrepository.NewRepository(db)
+	storeUserUsecase := storeuserusecase.NewUseCase(storeUserRepository)
+	storeUserHandler := storeuserhandler.NewStoreUserHandler(storeUserUsecase)
+	r.HandleFunc("POST /api/v1/stores/{store_id}/vendedores", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.CreateStoreUser)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/vendedores", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.ListStoreUsers)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/vendedores/{user_id}", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.GetStoreUser)))
+	r.HandleFunc("PUT /api/v1/stores/{store_id}/vendedores/{user_id}", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.UpdateStoreUser)))
+	r.HandleFunc("DELETE /api/v1/stores/{store_id}/vendedores/{user_id}", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.DeleteStoreUser)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/vendedores/vendas", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.SalesReport)))
 
 	productRepository := productrepository.NewProductRepository(db)
 	productUsecase := productusecase.NewProductUseCase(productRepository, cfg.UploadDir)

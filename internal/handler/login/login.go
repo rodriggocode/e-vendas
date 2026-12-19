@@ -3,6 +3,7 @@ package login
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"mime"
@@ -19,10 +20,11 @@ import (
 
 type LoginHandler struct {
 	loginUseCase *loginusecase.LoginUseCase
+	secureCookie bool
 }
 
-func NewLoginHandler(loginUsecase *loginusecase.LoginUseCase) *LoginHandler {
-	return &LoginHandler{loginUseCase: loginUsecase}
+func NewLoginHandler(loginUsecase *loginusecase.LoginUseCase, secureCookie bool) *LoginHandler {
+	return &LoginHandler{loginUseCase: loginUsecase, secureCookie: secureCookie}
 }
 
 func (h *LoginHandler) Login(w http.ResponseWriter, r *http.Request) {
@@ -143,6 +145,12 @@ func (h *LoginHandler) Login(w http.ResponseWriter, r *http.Request) {
 		IsPlatformAdmin: user.IsPlatformAdmin,
 	}
 
+	w.Header().Set("Set-Cookie", fmt.Sprintf(
+		"access_token=%s; HttpOnly; %sSameSite=Lax; Path=/",
+		response.Token,
+		condicional("Secure; ", h.secureCookie),
+	))
+
 	responses.JSON(w, http.StatusOK, response)
 }
 
@@ -154,4 +162,13 @@ func ipDaRequisicao(r *http.Request) string {
 		return r.RemoteAddr
 	}
 	return host
+}
+
+// condicional devolve o prefixo apenas quando a condicao e verdadeira.
+// Usado para incluir o atributo Secure no cookie apenas em ambiente com HTTPS.
+func condicional(prefixo string, condicao bool) string {
+	if condicao {
+		return prefixo
+	}
+	return ""
 }
