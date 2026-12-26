@@ -185,7 +185,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	// avança o status. Histórico (me/orders) ≠ acompanhamento (me/orders/{id}).
 	orderRepository := orderrepository.NewOrderRepository(db)
 	orderUsecase := orderusecase.NewOrderUseCase(orderRepository)
-	orderHandler := orderhandler.NewOrderHandler(orderUsecase)
+	orderHandler := orderhandler.NewOrderHandler(orderUsecase, orderRepository)
 	r.HandleFunc("POST /api/v1/stores/{store_id}/orders", auth(orderHandler.CreateOrder))
 	r.HandleFunc("GET /api/v1/me/orders", auth(orderHandler.ListMyOrders))
 	r.HandleFunc("GET /api/v1/me/orders/{order_id}", auth(orderHandler.GetMyOrder))

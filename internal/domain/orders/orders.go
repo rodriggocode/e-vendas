@@ -31,6 +31,7 @@ type Order struct {
 	// TrocoCents e calculado no servidor (pagarCom - total) quando o
 	// pagamento e dinheiro com troco; nunca vem da tela.
 	TrocoCents       *int64          `json:"troco_cents,omitempty"`
+	ReceiptURL       string          `json:"receipt_url,omitempty"`
 	CancelReason     string          `json:"cancel_reason"`
 	ConfirmedAt      *time.Time      `json:"confirmed_at"`
 	PreparingAt      *time.Time      `json:"preparing_at"`

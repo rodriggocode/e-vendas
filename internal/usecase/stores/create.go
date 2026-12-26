@@ -38,7 +38,7 @@ func (uc *StoreUseCase) CreateStore(ctx context.Context, ownerID int, in CreateI
 
 		AcceptsPickup:          true,
 		AcceptsDelivery:        false,
-		AcceptedPaymentMethods: []string{"pix", "cash"},
+		AcceptedPaymentMethods: []string{"pix", "cash", "credit_card", "debit_card"},
 	}
 
 	if err := validateCreate(store); err != nil {

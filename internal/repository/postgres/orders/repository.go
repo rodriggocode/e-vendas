@@ -113,3 +113,56 @@ func mapOrderErr(ctx context.Context, op string, err error) error {
 func validation(msg string) error {
 	return &domain.ValidationError{Message: msg}
 }
+
+// GetMyOrder retorna um pedido pelo ID.
+func (repo *OrderRepository) GetMyOrder(ctx context.Context, orderID string) (*orders.Order, error) {
+	var order orders.Order
+	err := repo.db.QueryRow(ctx, `
+		SELECT o.id, o.store_id, s.name, s.slug, o.customer_id, o.number,
+			o.tracking_code, o.status, o.fulfillment_type, o.payment_method, o.payment_status,
+			o.paid_at, o.subtotal_cents, o.discount_cents, o.shipping_cents, o.total_cents,
+			COALESCE(o.notes, ''), o.shipping_address, o.change_for_cents, COALESCE(o.cancel_reason, ''),
+			o.confirmed_at, o.preparing_at, o.ready_at, o.out_for_delivery_at, o.delivered_at,
+			o.cancelled_at, o.created_at, o.updated_at, COALESCE(c.name, ''), COALESCE(c.phone, '')
+		FROM orders o JOIN stores s ON s.id = o.store_id LEFT JOIN customers c ON c.id = o.customer_id
+		WHERE o.id = $1
+	`, orderID).Scan(
+		&order.ID, &order.StoreID, &order.StoreName, &order.StoreSlug, &order.CustomerID, &order.Number,
+		&order.TrackingCode, &order.Status, &order.FulfillmentType, &order.PaymentMethod, &order.PaymentStatus,
+		&order.PaidAt, &order.SubtotalCents, &order.DiscountCents, &order.ShippingCents, &order.TotalCents,
+		&order.Notes, &order.ShippingAddress, &order.ChangeForCents, &order.CancelReason,
+		&order.ConfirmedAt, &order.PreparingAt, &order.ReadyAt, &order.OutForDeliveryAt, &order.DeliveredAt,
+		&order.CancelledAt, &order.CreatedAt, &order.UpdatedAt, &order.CustomerName, &order.CustomerPhone,
+	)
+	if err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, domain.ErrNotFound
+		}
+		return nil, postgres.ErroDB(ctx, "orders.get_my_order", err)
+	}
+	return &order, nil
+}
+
+// CheckOrderHasReceiptItem verifica se o pedido tem item com tem_receita=true.
+func (repo *OrderRepository) CheckOrderHasReceiptItem(ctx context.Context, orderID, storeID string) (bool, error) {
+	var count int
+	err := repo.db.QueryRow(ctx, `
+		SELECT COUNT(*)
+		FROM order_items oi
+		JOIN products p ON p.id = oi.product_id AND p.store_id = oi.store_id
+		WHERE oi.order_id = $1 AND p.store_id = $2 AND p.tem_receita = true
+	`, orderID, storeID).Scan(&count)
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+// UpdateOrderReceipt atualiza a URL da receipt do pedido.
+func (repo *OrderRepository) UpdateOrderReceipt(ctx context.Context, orderID, receiptURL string) error {
+	_, err := repo.db.Exec(ctx, `UPDATE orders SET receipt_url = $1 WHERE id = $2`, receiptURL, orderID)
+	if err != nil {
+		return postgres.ErroDB(ctx, "orders.update_receipt", err)
+	}
+	return nil
+}
