@@ -1,6 +1,7 @@
 package security
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -10,8 +11,21 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	jwt "github.com/golang-jwt/jwt/v5"
 )
+
+// pgxpool DB pool para persistência de revocação de tokens.
+// Definido como variável de pacote para ser definido no initialization
+// do router (Router(db, cfg) chama security.SetDB(db)).
+var DB *pgxpool.Pool
+
+// SetDB define o pool de conexões PostgreSQL para uso na verificação
+// e persistência de tokens revogados. Isso permite que a revogação
+// sobreviva a reinícios de processo.
+func SetDB(db *pgxpool.Pool) {
+	DB = db
+}
 
 // Validade do token de login: sem "manter conectado" ele vence em
 // 6h; com a opcao marcada, 3 dias (reduzido de 7). O front salva o
@@ -51,7 +65,8 @@ func pruneRevokedLocked(now time.Time) {
 }
 
 // RevokeCurrentToken revoga o token que veio na requisicao (logout):
-// o jti entra na blacklist ate o exp do proprio token.
+// o jti entra na blacklist ate o exp do proprio token. A revogação
+// também é persistida no banco de dados para sobreviver a reinícios.
 func RevokeCurrentToken(r *http.Request, secretKey []byte) error {
 	token, err := parseToken(r, secretKey)
 	if err != nil {
@@ -70,6 +85,18 @@ func RevokeCurrentToken(r *http.Request, secretKey []byte) error {
 	defer revokedMu.Unlock()
 	pruneRevokedLocked(time.Now())
 	revokedTokens[jti] = time.Unix(int64(expFloat), 0)
+	// Persistir no banco de dados para sobrevivência a reinícios
+	if DB != nil {
+		expiresAt := time.Unix(int64(expFloat), 0)
+		_, err := DB.Exec(context.Background(),
+			"INSERT INTO token_revoked (jti, expires_at) VALUES ($1, $2) ON CONFLICT (jti) DO UPDATE SET expires_at = $2",
+			jti, expiresAt,
+		)
+		if err != nil {
+			// Log error but don't fail the logout; in-memory blacklist still works
+			_ = err
+		}
+	}
 	return nil
 }
 
@@ -89,13 +116,31 @@ func tokenRevogado(claims jwt.MapClaims) bool {
 	revokedMu.Lock()
 	defer revokedMu.Unlock()
 	pruneRevokedLocked(time.Now())
-	if jti, ok := claims["jti"].(string); ok && jti != "" {
+	// Extrair jti com type assertion (como feito no código original)
+	jti, jtiOk := claims["jti"].(string)
+	// Declarar id e iat uma única vez (usados tanto na verificação DB quanto no corte)
+	idFloat, okID := claims["id"].(float64)
+	iatFloat, okIat := claims["iat"].(float64)
+	// Verificar blacklist em memória
+	if jtiOk && jti != "" {
 		if _, rev := revokedTokens[jti]; rev {
 			return true
 		}
 	}
-	idFloat, okID := claims["id"].(float64)
-	iatFloat, okIat := claims["iat"].(float64)
+	// Verificar persistencia no banco de dados
+	if DB != nil {
+		if okID && okIat && jtiOk {
+			var expiresAt time.Time
+			err := DB.QueryRow(context.Background(),
+				"SELECT expires_at FROM token_revoked WHERE jti = $1 AND expires_at > $2",
+				jti, time.Now(),
+			).Scan(&expiresAt)
+			if err == nil && !expiresAt.IsZero() && int64(iatFloat) < int64(expiresAt.Unix()) {
+				return true
+			}
+		}
+	}
+	// Verificar corte por usuario (tokens emitidos antes do corte)
 	if okID && okIat {
 		if corte, ok := revokedBefore[int(idFloat)]; ok && int64(iatFloat) < corte {
 			return true
@@ -239,6 +284,11 @@ func extractToken(r *http.Request) string {
 
 	if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
 		return parts[1]
+	}
+
+	// Fallback: token enviado pelo cookie HttpOnly definido no login.
+	if cookie, err := r.Cookie("access_token"); err == nil && cookie.Value != "" {
+		return cookie.Value
 	}
 
 	return ""

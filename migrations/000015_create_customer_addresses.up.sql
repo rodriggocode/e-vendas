@@ -1,6 +1,6 @@
 CREATE TABLE customer_addresses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  customer_id UUID NOT NULL REFERENCES customers (id) ON DELETE CASCADE,
+  customer_id TEXT NOT NULL,
   label VARCHAR(50),
   recipient_name VARCHAR(255),
   address_line TEXT NOT NULL,

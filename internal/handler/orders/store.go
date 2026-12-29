@@ -11,11 +11,6 @@ import (
 
 // ListStoreOrders é o painel do lojista (membro da loja, via middleware).
 func (h *orderHandler) ListStoreOrders(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.UserIDFromContext(r.Context())
-	if !ok {
-		responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
-		return
-	}
 	storeID, ok := middleware.StoreIDFromContext(r.Context())
 	if !ok {
 		responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
@@ -27,7 +22,7 @@ func (h *orderHandler) ListStoreOrders(w http.ResponseWriter, r *http.Request) {
 
 	items, total, page, perPage, err := h.orderCase.ListStoreOrders(r.Context(), storeID, status, page, perPage)
 	if err != nil {
-		h.respondErr(w, r, "orders.list_store", userID, err)
+		h.respondErr(w, r, "orders.list_store", 0, err)
 		return
 	}
 	responses.JSON(w, http.StatusOK, dto.ListOrdersResponse{
@@ -37,11 +32,6 @@ func (h *orderHandler) ListStoreOrders(w http.ResponseWriter, r *http.Request) {
 
 // GetStoreOrder é o detalhe do pedido no painel do lojista.
 func (h *orderHandler) GetStoreOrder(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.UserIDFromContext(r.Context())
-	if !ok {
-		responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
-		return
-	}
 	storeID, ok := middleware.StoreIDFromContext(r.Context())
 	if !ok {
 		responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
@@ -54,7 +44,7 @@ func (h *orderHandler) GetStoreOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	order, err := h.orderCase.GetStoreOrder(r.Context(), storeID, orderID)
 	if err != nil {
-		h.respondErr(w, r, "orders.get_store", userID, err)
+		h.respondErr(w, r, "orders.get_store", 0, err)
 		return
 	}
 	responses.JSON(w, http.StatusOK, order)
@@ -63,11 +53,7 @@ func (h *orderHandler) GetStoreOrder(w http.ResponseWriter, r *http.Request) {
 // UpdateOrderStatus avança o pedido no painel: grava histórico e
 // enfileira o aviso ao cliente na mesma transação.
 func (h *orderHandler) UpdateOrderStatus(w http.ResponseWriter, r *http.Request) {
-	userID, ok := middleware.UserIDFromContext(r.Context())
-	if !ok {
-		responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
-		return
-	}
+	userID, _ := middleware.UserIDFromContext(r.Context())
 	storeID, ok := middleware.StoreIDFromContext(r.Context())
 	if !ok {
 		responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")

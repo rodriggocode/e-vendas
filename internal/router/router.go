@@ -50,6 +50,14 @@ import (
 	storepaymentrepository "e-vendas/internal/repository/postgres/store_payments"
 	storepaymentusecase "e-vendas/internal/usecase/store_payments"
 
+	addresshandler "e-vendas/internal/handler/addresses"
+	addressrepository "e-vendas/internal/repository/postgres/addresses"
+	addressusecase "e-vendas/internal/usecase/addresses"
+
+	storeuserhandler "e-vendas/internal/handler/store_users"
+	storeuserrepository "e-vendas/internal/repository/postgres/store_users"
+	storeuserusecase "e-vendas/internal/usecase/store_users"
+
 	"net/http"
 	"strings"
 
@@ -85,7 +93,11 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	userHandler := handler.NewUserHandler(userUsecase)
 	loginRepsitory := loginrepository.NewLoginRepository(db)
 	loginUsecase := loginusecase.NewLoginUseCase(loginRepsitory, cfg.SecretKey)
-	loginHandler := loginhandler.NewLoginHandler(loginUsecase)
+	secureCookie := !strings.HasPrefix(cfg.FrontURL, "http://localhost") && !strings.HasPrefix(cfg.FrontURL, "http://127.0.0.1")
+	if cfg.CookieSecure != nil {
+		secureCookie = *cfg.CookieSecure
+	}
+	loginHandler := loginhandler.NewLoginHandler(loginUsecase, secureCookie, cfg)
 	passwordResetRepository := postgres.NewPasswordResetRepository(db)
 	passwordResetUsecase := usecase.NewPasswordResetUseCase(loginRepsitory, passwordResetRepository, mailer.NewResendMailer(cfg.ResendAPIKey, cfg.ResendFromEmail), cfg.FrontURL)
 	passwordResetHandler := handler.NewPasswordResetHandler(passwordResetUsecase)
@@ -95,6 +107,13 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("POST /api/v1/auth/register", limitRegister(userHandler.Register))
 	r.HandleFunc("GET /api/v1/users", auth(admin(userHandler.GetUsers)))
 	r.HandleFunc("POST /api/v1/login", limitLogin(loginHandler.Login))
+	// Login de funcionário: somente código de 7 dígitos (users.login_code),
+	// nunca e-mail. Rota própria para não misturar com login de cliente.
+	r.HandleFunc("POST /api/v1/auth/funcionario/login", limitLogin(loginHandler.LoginFuncionario))
+	// Login com Google (OAuth2): inicia o fluxo e recebe o callback do Google.
+	// O callback é GET porque é assim que o Google redireciona após consentimento.
+	r.HandleFunc("GET /api/v1/auth/google", limitLogin(loginHandler.LoginGoogle))
+	r.HandleFunc("GET /api/v1/auth/google/callback", limitLogin(loginHandler.LoginGoogleCallback))
 	// Logout revoga o jti do token atual (blacklist em memoria do
 	// processo): sem isso, o Bearer continuaria valido ate o exp
 	// mesmo depois do usuario sair.
@@ -136,6 +155,19 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/public/stores", storeHandler.ListPublicStores)
 	r.HandleFunc("GET /api/v1/public/stores/{slug}", storeHandler.GetStoreBySlug)
 
+	// Vendedores/funcionarios da loja: CRUD por loja (dono cadastra,
+	// dono edita/exclui, membro da loja lista). Rotas sob
+	// /api/v1/stores/{store_id}/vendedores.
+	storeUserRepository := storeuserrepository.NewRepository(db)
+	storeUserUsecase := storeuserusecase.NewUseCase(storeUserRepository)
+	storeUserHandler := storeuserhandler.NewStoreUserHandler(storeUserUsecase)
+	r.HandleFunc("POST /api/v1/stores/{store_id}/vendedores", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.CreateStoreUser)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/vendedores", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.ListStoreUsers)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/vendedores/{user_id}", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.GetStoreUser)))
+	r.HandleFunc("PUT /api/v1/stores/{store_id}/vendedores/{user_id}", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.UpdateStoreUser)))
+	r.HandleFunc("DELETE /api/v1/stores/{store_id}/vendedores/{user_id}", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.DeleteStoreUser)))
+	r.HandleFunc("GET /api/v1/stores/{store_id}/vendedores/vendas", auth(middleware.RequireStoreMember(storeRepository)(storeUserHandler.SalesReport)))
+
 	productRepository := productrepository.NewProductRepository(db)
 	productUsecase := productusecase.NewProductUseCase(productRepository, cfg.UploadDir)
 	productHandler := producthandler.NewProductHandler(productUsecase)
@@ -164,13 +196,17 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	// avança o status. Histórico (me/orders) ≠ acompanhamento (me/orders/{id}).
 	orderRepository := orderrepository.NewOrderRepository(db)
 	orderUsecase := orderusecase.NewOrderUseCase(orderRepository)
-	orderHandler := orderhandler.NewOrderHandler(orderUsecase)
+	orderHandler := orderhandler.NewOrderHandler(orderUsecase, orderRepository, storeRepository, cfg.UploadDir)
 	r.HandleFunc("POST /api/v1/stores/{store_id}/orders", auth(orderHandler.CreateOrder))
 	r.HandleFunc("GET /api/v1/me/orders", auth(orderHandler.ListMyOrders))
 	r.HandleFunc("GET /api/v1/me/orders/{order_id}", auth(orderHandler.GetMyOrder))
+	r.HandleFunc("POST /api/v1/me/orders/{order_id}/receipt", auth(orderHandler.UploadReceipt))
 	r.HandleFunc("GET /api/v1/stores/{store_id}/orders", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.ListStoreOrders)))
 	r.HandleFunc("GET /api/v1/stores/{store_id}/orders/{order_id}", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.GetStoreOrder)))
 	r.HandleFunc("PATCH /api/v1/stores/{store_id}/orders/{order_id}/status", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.UpdateOrderStatus)))
+	// Pedidos de um vendedor (user_id) na loja: histórico com itens e
+	// timeline, para o fluxo de caixa por funcionário/vendedor.
+	r.HandleFunc("GET /api/v1/stores/{store_id}/vendedores/{user_id}/pedidos", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.ListVendedorPedidos)))
 
 	// Clientes da loja: cadastro do lojista (o vínculo com a conta de
 	// login nasce no primeiro pedido do cliente logado).
@@ -223,6 +259,15 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("DELETE /api/v1/admin/finance/payments/{id}", auth(admin(storePaymentHandler.DeleteStorePayment)))
 	r.HandleFunc("GET /api/v1/admin/finance/overview", auth(admin(storePaymentHandler.GetFinanceOverview)))
 
+	addressRepository := addressrepository.NewAddressRepository(db)
+	addressUsecase := addressusecase.NewAddressUseCase(addressRepository)
+	addressHandler := addresshandler.NewAddressHandler(addressUsecase, db)
+
+	r.HandleFunc("POST /api/v1/customers/{customer_id}/addresses", auth(addressHandler.CreateAddress))
+	r.HandleFunc("GET /api/v1/customers/{customer_id}/addresses", auth(addressHandler.ListAddresses))
+	r.HandleFunc("PATCH /api/v1/customers/{customer_id}/addresses/{address_id}", auth(addressHandler.UpdateAddress))
+	r.HandleFunc("DELETE /api/v1/customers/{customer_id}/addresses/{address_id}", auth(addressHandler.DeleteAddress))
+	r.HandleFunc("GET /api/v1/customers/{customer_id}/addresses/{address_id}", auth(addressHandler.GetAddress))
 	// Fotos de produto (publico): sem listagem de diretorio — pedido
 	// terminando em "/" (a pasta) responde 404.
 	uploads := http.FileServer(http.Dir(cfg.UploadDir))

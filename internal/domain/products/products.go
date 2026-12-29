@@ -50,6 +50,10 @@ type Product struct {
 	Extras    []ProductExtra `json:"extras,omitempty"`
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`
+	// TemReceita espelha products.tem_receita: a lojista marcou que o
+	// produto exige foto de receita. O front usa essa flag (sem fallback
+	// por categoria) para exigir/receber a receita no fluxo do pedido.
+	TemReceita bool `json:"tem_receita"`
 }
 
 func (p *Product) SoldOut() bool {

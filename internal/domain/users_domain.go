@@ -7,6 +7,7 @@ type User struct {
 	Name            string     `json:"name"`
 	Email           string     `json:"email"`
 	Phone           string     `json:"phone"`
+	AvatarURL       string     `json:"avatar_url,omitempty"`
 	PasswordHash    string     `json:"-"`
 	Active          bool       `json:"active"`
 	IsPlatformAdmin bool       `json:"is_platform_admin"`

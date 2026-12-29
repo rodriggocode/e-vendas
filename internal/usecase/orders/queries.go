@@ -23,6 +23,21 @@ func (uc *OrderUseCase) GetMyOrder(ctx context.Context, userID int, orderID stri
 	return uc.repo.GetOrderByUser(ctx, userID, orderID)
 }
 
+// ListOrdersBySeller é o histórico de pedidos de um vendedor (user_id)
+// na loja, com itens e timeline. Usado pelo fluxo de caixa por
+// funcionário/vendedor.
+func (uc *OrderUseCase) ListOrdersBySeller(ctx context.Context, storeID string, sellerID int) ([]orders.Order, error) {
+	list, err := uc.repo.ListOrdersBySeller(ctx, storeID, sellerID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]orders.Order, 0, len(list))
+	for _, o := range list {
+		out = append(out, *o)
+	}
+	return out, nil
+}
+
 // ListStoreOrders é o painel do lojista.
 func (uc *OrderUseCase) ListStoreOrders(ctx context.Context, storeID, status string, page, perPage int) ([]orders.Order, int, int, int, error) {
 	status = strings.TrimSpace(status)

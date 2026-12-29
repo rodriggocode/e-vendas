@@ -250,15 +250,23 @@ func (repo *OrderRepository) CreateOrder(ctx context.Context, storeID string, us
 		order.TrocoCents = &troco
 	}
 
+	// user_id = vendedor do pedido: o usuário autenticado que criou o
+	// pedido (orders.user_id, migration 000036). Sem autenticação
+	// (userID <= 0) o campo fica NULL.
+	var userIDValue interface{}
+	if userID > 0 {
+		userIDValue = userID
+	}
 	err = tx.QueryRow(ctx, `
 		INSERT INTO orders (store_id, customer_id, tracking_code, status, fulfillment_type,
 			payment_method, subtotal_cents, discount_cents, shipping_cents, total_cents,
-			notes, shipping_address, change_for_cents)
+			notes, shipping_address, change_for_cents, user_id)
 		VALUES ($1::uuid, $2::uuid, $3, 'pending', $4, $5, $6, 0, $7, $8,
-			NULLIF($9, ''), NULLIF($10::jsonb, 'null'), $11)
+			NULLIF($9, ''), NULLIF($10, '')::jsonb, $11, $12)
 		RETURNING id, number, created_at, updated_at`,
 		storeID, customerID, order.TrackingCode, order.FulfillmentType, order.PaymentMethod,
-		subtotal, shipping, total, order.Notes, string(order.ShippingAddress), order.ChangeForCents).
+		subtotal, shipping, total, order.Notes, string(order.ShippingAddress), order.ChangeForCents,
+		userIDValue).
 		Scan(&order.ID, &order.Number, &order.CreatedAt, &order.UpdatedAt)
 	if err != nil {
 		return mapOrderErr(ctx, "orders.create.order", err)

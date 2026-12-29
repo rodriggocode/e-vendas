@@ -24,7 +24,7 @@ func NewProductRepository(db *pgxpool.Pool) *ProductRepository {
 
 const productColumns = `id, store_id, category_id, name,
 	COALESCE(description, ''), COALESCE(sku, ''), price_cents,
-	stock_quantity, active, created_at, updated_at`
+	stock_quantity, active, created_at, updated_at, tem_receita`
 
 type productScanner interface {
 	Scan(dest ...any) error
@@ -41,7 +41,7 @@ func scanProduct(s productScanner) (*products.Product, error) {
 	var stock pgtype.Int4
 	err := s.Scan(&p.ID, &p.StoreID, &p.CategoryID, &p.Name,
 		&p.Description, &p.SKU, &p.PriceCents,
-		&stock, &p.Active, &p.CreatedAt, &p.UpdatedAt)
+		&stock, &p.Active, &p.CreatedAt, &p.UpdatedAt, &p.TemReceita)
 	if err != nil {
 		return nil, err
 	}

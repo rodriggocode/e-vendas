@@ -24,6 +24,10 @@ type Repository interface {
 	// ListOrdersByStore é o painel do lojista, com filtro opcional de status.
 	ListOrdersByStore(ctx context.Context, storeID, status string, page, perPage int) ([]Order, int, error)
 
+	// ListOrdersBySeller é o histórico de pedidos de um vendedor
+	// (user_id) na loja, com itens e timeline.
+	ListOrdersBySeller(ctx context.Context, storeID string, sellerID int) ([]*Order, error)
+
 	// GetOrderByStore é o detalhe no painel (itens, extras e timeline).
 	GetOrderByStore(ctx context.Context, storeID, orderID string) (*Order, error)
 

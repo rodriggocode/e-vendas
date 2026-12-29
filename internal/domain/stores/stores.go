@@ -20,6 +20,7 @@ const (
 const (
 	StoreRoleOwner = "owner"
 	StoreRoleStaff = "staff"
+	StoreRoleSeller = "seller"
 )
 
 // Tipos de chave Pix da loja (coluna stores.pix_key_type, migration 000027):

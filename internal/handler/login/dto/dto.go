@@ -7,11 +7,18 @@ type LoginRequest struct {
 	Lembrar bool `json:"lembrar"`
 }
 
+type FuncionarioLoginRequest struct {
+	Codigo   string `json:"codigo"`
+	Password string `json:"password"`
+	Lembrar  bool   `json:"lembrar"`
+}
+
 type LoginResponse struct {
-	ID    int    `json:"id"`
-	Name  string `json:"name"`
-	Email string `json:"email"`
-	Token string `json:"token_jwt"`
+	ID        int    `json:"id"`
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	AvatarURL string `json:"avatar_url,omitempty"`
+	Token     string `json:"token_jwt"`
 	// IsPlatformAdmin sinaliza a area admin da plataforma ao front.
 	IsPlatformAdmin bool `json:"is_platform_admin"`
 }
