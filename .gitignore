@@ -3,3 +3,4 @@ tmp/
 uploads/
 *.log
 e-vendas-backup-*.sql
+api
