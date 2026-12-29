@@ -49,7 +49,7 @@ func (us *LoginUseCase) LoginByCode(ctx context.Context, code, password string, 
 // LoginGoogle autentica (ou cria) o usuario a partir do e-mail verificado
 // pelo Google. Nao exige senha: a conta recem-criada recebe um hash aleatorio
 // de 32 bytes, impossivel de adivinhar e sem relacao com o code do OAuth.
-func (us *LoginUseCase) LoginGoogle(ctx context.Context, email, name string) (domain.User, string, error) {
+func (us *LoginUseCase) LoginGoogle(ctx context.Context, email, name, avatarURL string) (domain.User, string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	if email == "" {
 		return domain.User{}, "", logindomain.ErrInvalidCredentials
@@ -58,6 +58,7 @@ func (us *LoginUseCase) LoginGoogle(ctx context.Context, email, name string) (do
 	if name == "" {
 		name = strings.Split(email, "@")[0]
 	}
+	avatarURL = strings.TrimSpace(avatarURL)
 
 	user, err := us.repository.LoginByGoogle(ctx, email)
 	if errors.Is(err, domain.ErrNotFound) {
@@ -69,12 +70,17 @@ func (us *LoginUseCase) LoginGoogle(ctx context.Context, email, name string) (do
 		if err != nil {
 			return domain.User{}, "", fmt.Errorf("hash da senha: %w", err)
 		}
-		user, err = us.repository.CreateGoogleUser(ctx, name, email, string(hash))
+		user, err = us.repository.CreateGoogleUser(ctx, name, email, string(hash), avatarURL)
 		if err != nil {
 			return domain.User{}, "", fmt.Errorf("criar usuario google: %w", err)
 		}
 	} else if err != nil {
 		return domain.User{}, "", err
+	} else if avatarURL != "" && user.AvatarURL != avatarURL {
+		// Atualiza a foto quando o Google devolve uma nova.
+		if err := us.repository.UpdateAvatar(ctx, user.ID, avatarURL); err == nil {
+			user.AvatarURL = avatarURL
+		}
 	}
 
 	if !user.Active {

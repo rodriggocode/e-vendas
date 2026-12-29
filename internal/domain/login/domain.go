@@ -33,7 +33,9 @@ type Repository interface {
 	LoginByGoogle(ctx context.Context, email string) (domain.User, error)
 	// CreateGoogleUser cria uma conta para o usuario autenticado via Google
 	// (senha aleatoria, nao utilizavel para login por senha).
-	CreateGoogleUser(ctx context.Context, name, email, passwordHash string) (domain.User, error)
+	CreateGoogleUser(ctx context.Context, name, email, passwordHash, avatarURL string) (domain.User, error)
+	// UpdateAvatar atualiza a foto de perfil (usada no login Google).
+	UpdateAvatar(ctx context.Context, userID int, avatarURL string) error
 
 	// DEV-62: contador de falhas para o bloqueio temporario de login.
 	CountLoginFailures(ctx context.Context, emailHash string) (total int, ultima time.Time, err error)

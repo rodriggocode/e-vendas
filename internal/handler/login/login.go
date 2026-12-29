@@ -140,6 +140,7 @@ func (h *LoginHandler) responderLogin(w http.ResponseWriter, r *http.Request, us
 		ID:              user.ID,
 		Name:            user.Name,
 		Email:           user.Email,
+		AvatarURL:       user.AvatarURL,
 		Token:           token,
 		IsPlatformAdmin: user.IsPlatformAdmin,
 	}
@@ -323,7 +324,7 @@ func (h *LoginHandler) LoginGoogleCallback(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	_, token, err := h.loginUseCase.LoginGoogle(ctx, info.Email, info.Name)
+	_, token, err := h.loginUseCase.LoginGoogle(ctx, info.Email, info.Name, info.Picture)
 	if err != nil {
 		if errors.Is(err, logindomain.ErrInactiveUser) {
 			responses.ResponseError(w, http.StatusUnauthorized, "inactive_user", "usuario inativo")

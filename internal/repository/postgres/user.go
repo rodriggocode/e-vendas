@@ -186,6 +186,7 @@ func (repo *UserRepository) UserByID(ctx context.Context, id int) (domain.User, 
 
 	sql := `
 		SELECT id, name, COALESCE(email, ''), COALESCE(phone, ''),
+		COALESCE(avatar_url, ''),
 		active, is_platform_admin, email_verified_at,
 		created_at, updated_at FROM users WHERE id = $1
 	`
@@ -196,6 +197,7 @@ func (repo *UserRepository) UserByID(ctx context.Context, id int) (domain.User, 
 		&user.Name,
 		&user.Email,
 		&user.Phone,
+		&user.AvatarURL,
 		&user.Active,
 		&user.IsPlatformAdmin,
 		&user.EmailVerifiedAt,
