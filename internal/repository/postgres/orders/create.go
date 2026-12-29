@@ -108,15 +108,59 @@ func (repo *OrderRepository) CreateOrder(ctx context.Context, storeID string, us
 		customerPhone = userPhone
 	}
 
+	// Resolve o cliente da loja em etapas, para nao colidir com os
+	// indices parciais de customers (store_id, user_id),
+	// (store_id, lower(email)) e (store_id, phone):
+	// 1) linha ja vinculada a esta conta de login (user_id);
+	// 2) linha ja cadastrada na loja com o mesmo e-mail ou telefone
+	//    (ex.: duas contas com o mesmo telefone);
+	// 3) criar/atualizar via ON CONFLICT (store_id, user_id).
 	var customerID string
-	err = tx.QueryRow(ctx, `
-		INSERT INTO customers (store_id, user_id, name, email, phone)
-		VALUES ($1::uuid, $2, $3, NULLIF($4, ''), NULLIF($5, ''))
-		ON CONFLICT (store_id, user_id) WHERE user_id IS NOT NULL
-		DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, phone = EXCLUDED.phone
-		RETURNING id`, storeID, userID, customerName, userEmail, customerPhone).Scan(&customerID)
-	if err != nil {
-		return mapOrderErr(ctx, "orders.create.customer", err)
+	vinculadoAoUsuario := false
+	if userID > 0 {
+		var umID string
+		err = tx.QueryRow(ctx, `
+			SELECT id FROM customers WHERE store_id = $1 AND user_id = $2`, storeID, userID).
+			Scan(&umID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return mapOrderErr(ctx, "orders.create.customer", err)
+		}
+		if err == nil {
+			customerID = umID
+			vinculadoAoUsuario = true
+		}
+	}
+	if customerID == "" {
+		var umID string
+		err = tx.QueryRow(ctx, `
+			SELECT id FROM customers
+			WHERE store_id = $1 AND (lower(email) = lower($2) OR phone = $3)`,
+			storeID, userEmail, userPhone).Scan(&umID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return mapOrderErr(ctx, "orders.create.customer", err)
+		}
+		if err == nil {
+			customerID = umID
+		}
+	}
+	if customerID == "" {
+		err = tx.QueryRow(ctx, `
+			INSERT INTO customers (store_id, user_id, name, email, phone)
+			VALUES ($1::uuid, $2, $3, NULLIF($4, ''), NULLIF($5, ''))
+			ON CONFLICT (store_id, user_id) WHERE user_id IS NOT NULL
+			DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, phone = EXCLUDED.phone
+			RETURNING id`, storeID, userID, customerName, userEmail, customerPhone).Scan(&customerID)
+		if err != nil {
+			return mapOrderErr(ctx, "orders.create.customer", err)
+		}
+	} else if vinculadoAoUsuario {
+		// Mesmo comportamento do DO UPDATE original: sincroniza os
+		// dados da conta logada na linha ja vinculada.
+		if _, err = tx.Exec(ctx, `
+			UPDATE customers SET name = $2, email = NULLIF($3, ''), phone = NULLIF($4, '')
+			WHERE id = $1`, customerID, customerName, userEmail, customerPhone); err != nil {
+			return mapOrderErr(ctx, "orders.create.customer", err)
+		}
 	}
 
 	// Itens: preço/nome/estoque saem do banco, item a item, com lock.
