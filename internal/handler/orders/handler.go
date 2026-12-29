@@ -7,14 +7,17 @@ import (
 
 	"e-vendas/internal/domain"
 	"e-vendas/internal/handler/shared"
+	"e-vendas/internal/middleware"
 	eorder "e-vendas/internal/repository/postgres/orders"
 	"e-vendas/internal/responses"
 	orderCase "e-vendas/internal/usecase/orders"
 )
 
 type orderHandler struct {
-	orderCase *orderCase.OrderUseCase
-	repo      eorder.OrderRepository
+	orderCase     *orderCase.OrderUseCase
+	repo          eorder.OrderRepository
+	sellerChecker middleware.StoreMemberChecker
+	uploadDir     string
 }
 
 func isUUID(s string) bool {
@@ -48,8 +51,8 @@ func atoiOuPadrao(s string, padrao int) int {
 	return n
 }
 
-func NewOrderHandler(orderCase *orderCase.OrderUseCase, repo *eorder.OrderRepository) orderHandler {
-	return orderHandler{orderCase: orderCase, repo: *repo}
+func NewOrderHandler(orderCase *orderCase.OrderUseCase, repo *eorder.OrderRepository, sellerChecker middleware.StoreMemberChecker, uploadDir string) orderHandler {
+	return orderHandler{orderCase: orderCase, repo: *repo, sellerChecker: sellerChecker, uploadDir: uploadDir}
 }
 
 // respondErr classifica o erro do usecase/repositorio como os demais

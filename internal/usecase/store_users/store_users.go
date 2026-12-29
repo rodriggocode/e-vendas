@@ -19,10 +19,10 @@ func NewUseCase(repo store_users.Repository) *UseCase {
 
 // CreateInput recebe os dados do vendedor/funcionario a ser cadastrado na loja.
 type CreateInput struct {
-	Name   string `json:"name"`
-	Email  string `json:"email"`
-	Phone  string `json:"phone"`
-	Role   string `json:"role"` // "staff" ou "seller"
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Phone string `json:"phone"`
+	Role  string `json:"role"` // "staff" ou "seller"
 }
 
 // Create cadastra um vendedor/funcionario na loja. So o dono (owner) pode fazer.
@@ -92,6 +92,10 @@ type UpdateInput struct {
 func (uc *UseCase) Update(ctx context.Context, storeID string, userID int, actorID int, in UpdateInput) (*store_users.StoreUser, error) {
 	if _, err := uc.checkOwner(ctx, storeID, actorID); err != nil {
 		return nil, err
+	}
+
+	if in.Role != nil && *in.Role != "owner" && *in.Role != "staff" && *in.Role != "seller" {
+		return nil, &domain.ValidationError{Message: "papel invalido: use 'owner', 'staff' ou 'seller'"}
 	}
 
 	updates := store_users.StoreUserUpdates{

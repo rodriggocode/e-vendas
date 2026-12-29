@@ -22,6 +22,9 @@ func (h *addressHandler) CreateAddress(w http.ResponseWriter, r *http.Request) {
 		responses.ResponseError(w, http.StatusBadRequest, "invalid_customer_id", "customer_id invalido")
 		return
 	}
+	if !h.autorizarCliente(w, r, customerID, userID) {
+		return
+	}
 
 	var req dto.CreateAddressRequest
 	if !shared.DecodeJSON(w, r, &req) {

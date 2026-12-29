@@ -2,6 +2,7 @@ package login
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"e-vendas/internal/domain"
 	logindomain "e-vendas/internal/domain/login"
@@ -34,7 +35,68 @@ func NewLoginUseCase(repository logindomain.Repository, secretKey []byte) *Login
 
 func (us *LoginUseCase) Login(ctx context.Context, email, password string, lembrar bool, ip string) (domain.User, string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
-	emailHash := hashEmail(email)
+	return us.authenticate(ctx, email, email, password, lembrar, ip, us.repository.Login)
+}
+
+// LoginByCode autentica o funcionário pelo código de 7 dígitos (users.login_code).
+// Usa o mesmo bloqueio de tentativas do login por e-mail, mas com namespace de
+// hash próprio ("code:") para não misturar as contagens dos dois fluxos.
+func (us *LoginUseCase) LoginByCode(ctx context.Context, code, password string, lembrar bool, ip string) (domain.User, string, error) {
+	code = strings.TrimSpace(code)
+	return us.authenticate(ctx, code, "code:"+code, password, lembrar, ip, us.repository.LoginByCode)
+}
+
+// LoginGoogle autentica (ou cria) o usuario a partir do e-mail verificado
+// pelo Google. Nao exige senha: a conta recem-criada recebe um hash aleatorio
+// de 32 bytes, impossivel de adivinhar e sem relacao com o code do OAuth.
+func (us *LoginUseCase) LoginGoogle(ctx context.Context, email, name string) (domain.User, string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if email == "" {
+		return domain.User{}, "", logindomain.ErrInvalidCredentials
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = strings.Split(email, "@")[0]
+	}
+
+	user, err := us.repository.LoginByGoogle(ctx, email)
+	if errors.Is(err, domain.ErrNotFound) {
+		segredo := make([]byte, 32)
+		if _, err := rand.Read(segredo); err != nil {
+			return domain.User{}, "", fmt.Errorf("gerar senha aleatoria: %w", err)
+		}
+		hash, err := security.HashPassword(hex.EncodeToString(segredo))
+		if err != nil {
+			return domain.User{}, "", fmt.Errorf("hash da senha: %w", err)
+		}
+		user, err = us.repository.CreateGoogleUser(ctx, name, email, string(hash))
+		if err != nil {
+			return domain.User{}, "", fmt.Errorf("criar usuario google: %w", err)
+		}
+	} else if err != nil {
+		return domain.User{}, "", err
+	}
+
+	if !user.Active {
+		return domain.User{}, "", logindomain.ErrInactiveUser
+	}
+
+	token, err := security.GenerationTokenLembrar(user.ID, us.secretKey, false)
+	if err != nil {
+		return domain.User{}, "", fmt.Errorf("gerar token: %w", err)
+	}
+
+	return user, token, nil
+}
+
+func (us *LoginUseCase) authenticate(
+	ctx context.Context,
+	credential, attemptKey, password string,
+	lembrar bool,
+	ip string,
+	lookup func(context.Context, string) (domain.User, error),
+) (domain.User, string, error) {
+	emailHash := hashEmail(attemptKey)
 
 	// DEV-62: bloqueia ANTES de buscar usuario e rodar bcrypt.
 	tentativas, ultima, err := us.repository.CountLoginFailures(ctx, emailHash)
@@ -53,7 +115,7 @@ func (us *LoginUseCase) Login(ctx context.Context, email, password string, lembr
 		_ = us.repository.ClearLoginFailures(ctx, emailHash)
 	}
 
-	user, err := us.repository.Login(ctx, email)
+	user, err := lookup(ctx, credential)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			_ = security.CheckPassword(string(dummyHash), password)

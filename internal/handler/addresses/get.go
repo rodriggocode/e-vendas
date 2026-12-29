@@ -19,6 +19,9 @@ func (h *addressHandler) GetAddress(w http.ResponseWriter, r *http.Request) {
 		responses.ResponseError(w, http.StatusBadRequest, "invalid_id", "id invalido")
 		return
 	}
+	if !h.autorizarCliente(w, r, customerID, userID) {
+		return
+	}
 
 	addr, err := h.addressCase.GetAddress(r.Context(), customerID, addressID)
 	if err != nil {

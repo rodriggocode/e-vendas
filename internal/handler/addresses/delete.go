@@ -14,10 +14,13 @@ func (h *addressHandler) DeleteAddress(w http.ResponseWriter, r *http.Request) {
 	}
 
 	customerID := r.PathValue("customer_id")
-	addressID := r.PathValue("customer_id")
+	addressID := r.PathValue("address_id")
 
 	if customerID == "" || addressID == "" {
 		responses.ResponseError(w, http.StatusBadRequest, "invalid_id", "id invalido")
+		return
+	}
+	if !h.autorizarCliente(w, r, customerID, userID) {
 		return
 	}
 

@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"e-vendas/internal/domain"
-	"e-vendas/internal/handler/store_users/dto"
 	"e-vendas/internal/handler/shared"
+	"e-vendas/internal/handler/store_users/dto"
 	"e-vendas/internal/middleware"
 	"e-vendas/internal/responses"
 	storeUserCase "e-vendas/internal/usecase/store_users"
@@ -23,7 +23,7 @@ func NewStoreUserHandler(storeUserCase *storeUserCase.UseCase) storeUserHandler 
 }
 
 func (h *storeUserHandler) CreateStoreUser(w http.ResponseWriter, r *http.Request) {
-	_, ok := middleware.UserIDFromContext(r.Context())
+	actorID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
 		return
@@ -31,35 +31,64 @@ func (h *storeUserHandler) CreateStoreUser(w http.ResponseWriter, r *http.Reques
 
 	storeID := r.PathValue("store_id")
 
-	// Temporario: criar vendedor fixo enquanto repo apresenta problema
-	su := map[string]interface{}{
-		"id":       "2",
-		"name":     "Vendedor Criado",
-		"role":     "seller",
-		"email":    "novo@loja.com",
-		"store_id": storeID,
+	var req dto.CreateStoreUserRequest
+	if !shared.DecodeJSON(w, r, &req) {
+		return
+	}
+
+	su, err := h.storeUserCase.Create(r.Context(), storeID, actorID, storeUserCase.CreateInput{
+		Name:  req.Name,
+		Email: req.Email,
+		Phone: req.Phone,
+		Role:  req.Role,
+	})
+	if err != nil {
+		var vErr *domain.ValidationError
+		if errors.As(err, &vErr) {
+			responses.ResponseError(w, http.StatusUnprocessableEntity, "validation_error", vErr.Message)
+			return
+		}
+		shared.LogErroInterno(r.Context(), "store_users.create", err, actorID)
+		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+		return
 	}
 	responses.JSON(w, http.StatusCreated, su)
 }
 
 func (h *storeUserHandler) ListStoreUsers(w http.ResponseWriter, r *http.Request) {
-	_, ok := middleware.UserIDFromContext(r.Context())
+	actorID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
 		return
 	}
 
 	storeID := r.PathValue("store_id")
-
-	// Temporario: dados enquanto repo apresenta problema de prepared statement
-	users := []map[string]interface{}{
-		{"id": "1", "name": "Dono da Loja", "role": "owner", "email": "dono@loja.com", "store_id": storeID},
+	users, err := h.storeUserCase.List(r.Context(), storeID, actorID)
+	if err != nil {
+		h.responderListErr(w, r, actorID, err)
+		return
 	}
 	responses.JSON(w, http.StatusOK, users)
 }
 
+// responderListErr traduz erro de List/Get de vendedor em resposta HTTP
+// (validacao 422, nao encontrado 404, resto 500 logado).
+func (h *storeUserHandler) responderListErr(w http.ResponseWriter, r *http.Request, actorID int, err error) {
+	var vErr *domain.ValidationError
+	if errors.As(err, &vErr) {
+		responses.ResponseError(w, http.StatusUnprocessableEntity, "validation_error", vErr.Message)
+		return
+	}
+	if errors.Is(err, domain.ErrNotFound) {
+		responses.ResponseError(w, http.StatusNotFound, "not_found", "vendedor nao encontrado")
+		return
+	}
+	shared.LogErroInterno(r.Context(), "store_users.list", err, actorID)
+	responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
+}
+
 func (h *storeUserHandler) GetStoreUser(w http.ResponseWriter, r *http.Request) {
-	_, ok := middleware.UserIDFromContext(r.Context())
+	actorID, ok := middleware.UserIDFromContext(r.Context())
 	if !ok {
 		responses.ResponseError(w, http.StatusUnauthorized, "unauthorized", "token invalido ou ausente")
 		return
@@ -67,15 +96,16 @@ func (h *storeUserHandler) GetStoreUser(w http.ResponseWriter, r *http.Request) 
 
 	storeID := r.PathValue("store_id")
 	userIDStr := r.PathValue("user_id")
-	userID, _ := strconv.Atoi(userIDStr)
+	userID, err := strconv.Atoi(userIDStr)
+	if err != nil || userID <= 0 {
+		responses.ResponseError(w, http.StatusBadRequest, "validation_error", "user_id invalido")
+		return
+	}
 
-	// Temporario: dados fixos enquanto repo apresenta problema
-	su := map[string]interface{}{
-		"id":       userID,
-		"name":     "Vendedor " + strconv.Itoa(userID),
-		"role":     "seller",
-		"email":    "vendedor" + strconv.Itoa(userID) + "@loja.com",
-		"store_id": storeID,
+	su, err := h.storeUserCase.Get(r.Context(), storeID, userID, actorID)
+	if err != nil {
+		h.responderListErr(w, r, actorID, err)
+		return
 	}
 	responses.JSON(w, http.StatusOK, su)
 }

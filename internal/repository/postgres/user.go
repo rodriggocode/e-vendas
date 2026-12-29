@@ -185,7 +185,7 @@ func (repo *UserRepository) DeleteUser(ctx context.Context, id int) error {
 func (repo *UserRepository) UserByID(ctx context.Context, id int) (domain.User, error) {
 
 	sql := `
-		SELECT id, name, email, COALESCE(phone, ''),
+		SELECT id, name, COALESCE(email, ''), COALESCE(phone, ''),
 		active, is_platform_admin, email_verified_at,
 		created_at, updated_at FROM users WHERE id = $1
 	`

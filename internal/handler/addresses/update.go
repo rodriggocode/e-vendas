@@ -23,6 +23,9 @@ func (h *addressHandler) UpdateAddress(w http.ResponseWriter, r *http.Request) {
 		responses.ResponseError(w, http.StatusBadRequest, "invalid_id", "id invalido")
 		return
 	}
+	if !h.autorizarCliente(w, r, customerID, userID) {
+		return
+	}
 
 	var req dto.UpdateAddressRequest
 	if !shared.DecodeJSON(w, r, &req) {

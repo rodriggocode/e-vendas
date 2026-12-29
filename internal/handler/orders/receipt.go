@@ -1,22 +1,36 @@
 package orders
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
-	"mime/multipart"
+	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"e-vendas/internal/domain"
-	"e-vendas/internal/responses"
+	"e-vendas/internal/handler/shared"
 	"e-vendas/internal/middleware"
+	"e-vendas/internal/responses"
+)
+
+const (
+	maxReceiptBytes = 5 << 20
+	maxReceiptBody  = maxReceiptBytes + (1 << 20) // multipart overhead
 )
 
 // receiptUploadResponse é a resposta do endpoint de upload de receipt.
 type receiptUploadResponse struct {
 	URL string `json:"url"`
+}
+
+var extPorTipoReceita = map[string]string{
+	"image/jpeg": ".jpg",
+	"image/png":  ".png",
+	"image/webp": ".webp",
 }
 
 // UploadReceipt godoc
@@ -48,20 +62,15 @@ func (h *orderHandler) UploadReceipt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Buscar o pedido
-	order, err := h.repo.GetMyOrder(r.Context(), orderID)
+	// Buscar o pedido garantindo que pertence ao usuario autenticado
+	order, err := h.repo.GetOrderByUser(r.Context(), userID, orderID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			responses.ResponseError(w, http.StatusNotFound, "not_found", "pedido nao encontrado")
 		} else {
-			responses.ResponseError(w, http.StatusInternalServerError, "orders.upload_receipt.get_order_err", err.Error())
+			shared.LogErroInterno(r.Context(), "orders.upload_receipt.get_order_err", err, userID)
+			responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		}
-		return
-	}
-
-	// Verificar se pertence ao usuário
-	if order.CustomerID != fmt.Sprintf("%d", userID) {
-		responses.ResponseError(w, http.StatusForbidden, "forbidden", "voce nao tem acesso a este pedido")
 		return
 	}
 
@@ -81,7 +90,8 @@ func (h *orderHandler) UploadReceipt(w http.ResponseWriter, r *http.Request) {
 	// Verificar se tem item com tem_receita=true
 	hasReceiptItem, err := h.repo.CheckOrderHasReceiptItem(r.Context(), orderID, order.StoreID)
 	if err != nil {
-		responses.ResponseError(w, http.StatusInternalServerError, "orders.upload_receipt.check_item_err", err.Error())
+		shared.LogErroInterno(r.Context(), "orders.upload_receipt.check_item_err", err, userID)
+		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
 	if !hasReceiptItem {
@@ -89,99 +99,78 @@ func (h *orderHandler) UploadReceipt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Parse multipart form
-	if err := r.ParseMultipartForm(5 << 20); err != nil {
-		responses.ResponseError(w, http.StatusBadRequest, "bad_request", "erro ao parsear formulário: "+err.Error())
+	// Limita o corpo ANTES do parse: ParseMultipartForm so controla a
+	// memoria, nao o tamanho total gravado em disco.
+	r.Body = http.MaxBytesReader(w, r.Body, maxReceiptBody)
+	if err := r.ParseMultipartForm(1 << 20); err != nil {
+		responses.ResponseError(w, http.StatusBadRequest, "bad_request", "formulario invalido ou arquivo maior que 5 MB")
 		return
 	}
 
-	file, handler, err := r.FormFile("file")
+	file, _, err := r.FormFile("file")
 	if err != nil {
 		responses.ResponseError(w, http.StatusBadRequest, "bad_request", "campo 'file' é obrigatório")
 		return
 	}
 	defer file.Close()
 
-	// Upload do arquivo
-	receiptURL, err := uploadFile(handler, order.StoreID)
+	receiptURL, err := h.saveReceiptImage(r, file, userID, order.StoreID)
 	if err != nil {
-		responses.ResponseError(w, http.StatusBadRequest, "bad_request", err.Error())
+		var vErr *domain.ValidationError
+		if errors.As(err, &vErr) {
+			responses.ResponseError(w, http.StatusBadRequest, "bad_request", vErr.Message)
+			return
+		}
+		shared.LogErroInterno(r.Context(), "orders.upload_receipt.save", err, userID)
+		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
 
 	// Persistir receipt_url no pedido
-	err = h.repo.UpdateOrderReceipt(r.Context(), orderID, receiptURL)
-	if err != nil {
-		responses.ResponseError(w, http.StatusInternalServerError, "orders.upload_receipt.update_err", err.Error())
+	if err := h.repo.UpdateOrderReceipt(r.Context(), orderID, receiptURL); err != nil {
+		shared.LogErroInterno(r.Context(), "orders.upload_receipt.update_err", err, userID)
+		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 		return
 	}
 
 	responses.JSON(w, http.StatusCreated, receiptUploadResponse{URL: receiptURL})
 }
 
-// uploadFile faz o upload do arquivo e retorna a URL relativa.
-func uploadFile(file *multipart.FileHeader, storeID string) (string, error) {
-	fileHeader := file.Header.Get("Content-Type")
-	if fileHeader == "" {
-		return "", &domain.ValidationError{Message: "tipo de arquivo não informado"}
-	}
-
-	// Aceitar apenas JPEG, PNG e WebP
-	switch {
-	case strings.Contains(fileHeader, "image/jpeg"):
-	case strings.Contains(fileHeader, "image/png"):
-	case strings.Contains(fileHeader, "image/webp"):
-	default:
-		return "", &domain.ValidationError{Message: "tipo de arquivo inválido, use JPEG, PNG ou WebP"}
-	}
-
-	// Validar tamanho (5 MB limite) e salvar
-	src, err := file.Open()
+// saveReceiptImage valida o CONTEUDO (magic bytes) e grava com nome
+// aleatorio em {uploadDir}/{store_id}/{hex}.{ext}. Nada do filename ou
+// Content-Type enviado pelo cliente e usado para compor o caminho.
+func (h *orderHandler) saveReceiptImage(r *http.Request, src io.Reader, userID int, storeID string) (string, error) {
+	content, err := io.ReadAll(io.LimitReader(src, maxReceiptBytes+1))
 	if err != nil {
-		return "", &domain.ValidationError{Message: "erro ao abrir arquivo"}
+		return "", fmt.Errorf("lendo arquivo de receita: %w", err)
 	}
-	defer src.Close()
-
-	// Gerar nome único
-	ext := filepath.Ext(file.Filename)
-	if ext == "" {
-		ext = ".jpg"
+	if len(content) == 0 {
+		return "", &domain.ValidationError{Message: "arquivo de receita vazio"}
 	}
-	ext = strings.ToLower(ext)
-	if ext != ".jpg" && ext != ".png" && ext != ".webp" {
-		ext = ".jpg"
-	}
-
-	uniqueID := strings.ReplaceAll(file.Filename, ext, "")
-	if len(uniqueID) > 32 {
-		uniqueID = uniqueID[:32]
-	}
-
-	destDir := filepath.Join("uploads", storeID)
-	if err := os.MkdirAll(destDir, 0755); err != nil {
-		return "", &domain.ValidationError{Message: "erro ao criar diretório de upload"}
-	}
-
-	destFileName := uniqueID + ext
-	destPath := filepath.Join(destDir, destFileName)
-
-	// Salvar arquivo
-	out, err := os.Create(destPath)
-	if err != nil {
-		return "", &domain.ValidationError{Message: "erro ao salvar arquivo"}
-	}
-	defer out.Close()
-
-	// Copiar conteúdo e validar limite 5 MB
-	n, err := out.ReadFrom(src)
-	if err != nil {
-		return "", &domain.ValidationError{Message: "erro ao gravar arquivo"}
-	}
-	if n >= 5*1024*1024 {
-		out.Close()
-		os.Remove(destPath)
+	if len(content) > maxReceiptBytes {
 		return "", &domain.ValidationError{Message: "arquivo excede o limite de 5 MB"}
 	}
 
-	return "/uploads/" + storeID + "/" + destFileName, nil
+	ext, ok := extPorTipoReceita[http.DetectContentType(content)]
+	if !ok {
+		return "", &domain.ValidationError{Message: "tipo de arquivo inválido, use JPEG, PNG ou WebP"}
+	}
+
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", fmt.Errorf("gerando nome do arquivo: %w", err)
+	}
+	filename := hex.EncodeToString(raw) + ext
+
+	dir := filepath.Join(h.uploadDir, storeID)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", fmt.Errorf("criando diretorio de upload: %w", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, filename), content, 0o644); err != nil {
+		return "", fmt.Errorf("gravando receita: %w", err)
+	}
+
+	slog.InfoContext(r.Context(), "auditoria: receita medica enviada",
+		"op", "orders.upload_receipt", "user_id", userID, "store_id", storeID, "arquivo", filename)
+	return "/uploads/" + storeID + "/" + filename, nil
 }

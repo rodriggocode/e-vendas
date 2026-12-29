@@ -20,7 +20,9 @@ func NewLoginRepository(db *pgxpool.Pool) *LoginRepository {
 }
 
 func (repo *LoginRepository) Login(ctx context.Context, email string) (domain.User, error) {
-	query := `SELECT id, name, email, password_hash, active, is_platform_admin
+	// Login de cliente: somente e-mail. Código de funcionário tem rota própria
+	// (LoginByCode) e NUNCA é aceito aqui.
+	query := `SELECT id, name, coalesce(email, ''), password_hash, active, is_platform_admin
 	   FROM users WHERE lower(email) = lower($1)
 	`
 
@@ -41,6 +43,80 @@ func (repo *LoginRepository) Login(ctx context.Context, email string) (domain.Us
 		return domain.User{}, postgres.ErroDB(ctx, "users.login", err)
 	}
 
+	return user, nil
+}
+
+// LoginByCode busca o funcionário pelo código de 7 dígitos (migration 000038,
+// users.login_code). Usado somente pela rota de login de funcionário.
+func (repo *LoginRepository) LoginByCode(ctx context.Context, code string) (domain.User, error) {
+	query := `SELECT id, name, coalesce(email, ''), password_hash, active, is_platform_admin
+	   FROM users WHERE login_code = $1
+	`
+
+	var user domain.User
+
+	err := repo.db.QueryRow(ctx, query, code).Scan(
+		&user.ID,
+		&user.Name,
+		&user.Email,
+		&user.PasswordHash,
+		&user.Active,
+		&user.IsPlatformAdmin,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.User{}, domain.ErrNotFound
+		}
+		return domain.User{}, postgres.ErroDB(ctx, "users.login_by_code", err)
+	}
+
+	return user, nil
+}
+
+// LoginByGoogle busca o usuario pelo e-mail verificado pelo Google.
+func (repo *LoginRepository) LoginByGoogle(ctx context.Context, email string) (domain.User, error) {
+	query := `SELECT id, name, coalesce(email, ''), password_hash, active, is_platform_admin
+	   FROM users WHERE lower(email) = lower($1)`
+
+	var user domain.User
+
+	err := repo.db.QueryRow(ctx, query, email).Scan(
+		&user.ID,
+		&user.Name,
+		&user.Email,
+		&user.PasswordHash,
+		&user.Active,
+		&user.IsPlatformAdmin,
+	)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return domain.User{}, domain.ErrNotFound
+		}
+		return domain.User{}, postgres.ErroDB(ctx, "users.login_by_google", err)
+	}
+
+	return user, nil
+}
+
+// CreateGoogleUser cria uma conta para quem entrou via Google com e-mail ainda
+// nao cadastrado. A senha e um hash aleatorio (o usuario so entra pelo Google).
+func (repo *LoginRepository) CreateGoogleUser(ctx context.Context, name, email, passwordHash string) (domain.User, error) {
+	query := `INSERT INTO users (name, email, password_hash, active, email_verified_at)
+	   VALUES ($1, lower($2), $3, TRUE, CURRENT_TIMESTAMP)
+	   RETURNING id, name, email, password_hash, active, is_platform_admin`
+
+	var user domain.User
+	err := repo.db.QueryRow(ctx, query, name, email, passwordHash).Scan(
+		&user.ID,
+		&user.Name,
+		&user.Email,
+		&user.PasswordHash,
+		&user.Active,
+		&user.IsPlatformAdmin,
+	)
+	if err != nil {
+		return domain.User{}, postgres.ErroDB(ctx, "users.create_google", err)
+	}
 	return user, nil
 }
 

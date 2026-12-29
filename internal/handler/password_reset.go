@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
 
 	"e-vendas/internal/domain"
@@ -30,15 +31,18 @@ func (h *PasswordResetHandler) ForgotPassword(w http.ResponseWriter, r *http.Req
 			responses.ResponseError(w, http.StatusUnprocessableEntity, "validation_error", vErr.Message)
 			return
 		}
-		if errors.Is(err, domain.ErrNotFound) {
-			responses.ResponseError(w, http.StatusNotFound, "email_not_found", "email nao cadastrado")
+		if !errors.Is(err, domain.ErrNotFound) {
+			shared.LogErroInterno(r.Context(), "auth.forgot_password", err, 0)
+			responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
 			return
 		}
-		shared.LogErroInterno(r.Context(), "auth.forgot_password", err, 0)
-		responses.ResponseError(w, http.StatusInternalServerError, "internal_error", "erro interno")
-		return
+		// B3: e-mail nao cadastrado nao e revelado (contrato generico 200,
+		// mesma resposta do sucesso). Aviso interno apenas.
+		slog.InfoContext(r.Context(), "auth.forgot_password: e-mail nao cadastrado",
+			"email", req.Email)
 	}
 
+	// Resposta generica: sempre 200, inclusive para e-mail inexistente.
 	responses.JSON(w, http.StatusOK, map[string]string{"message": "link de redefinicao enviado"})
 }
 

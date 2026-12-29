@@ -41,6 +41,14 @@ type Config struct {
 	// (Render), disco local e efemero: trocar por storage de objetos
 	// quando o volume nao puder ser persistido.
 	UploadDir string
+
+	// Google OAuth2 (login com conta Google).
+	GoogleClientID     string
+	GoogleClientSecret string
+	GoogleRedirectURI  string
+
+	// CookieSecure força o atributo Secure dos cookies (nil = inferir de FrontURL).
+	CookieSecure *bool
 }
 
 // Defaults do rate limit: burst menor que a taxa, para negar rajada.
@@ -137,7 +145,24 @@ func Load() (*Config, error) {
 		ResendFromEmail:      resendFrom,
 		FrontURL:             frontURL,
 		UploadDir:            uploadDir,
+		GoogleClientID:       os.Getenv("GOOGLE_CLIENT_ID"),
+		GoogleClientSecret:   os.Getenv("GOOGLE_CLIENT_SECRET"),
+		GoogleRedirectURI:    os.Getenv("GOOGLE_REDIRECT_URI"),
+		CookieSecure:         lerBoolOpcional("COOKIE_SECURE"),
 	}, nil
+}
+
+// lerBoolOpcional devolve nil quando a variavel nao foi definida.
+func lerBoolOpcional(nome string) *bool {
+	valor := strings.TrimSpace(os.Getenv(nome))
+	if valor == "" {
+		return nil
+	}
+	b, err := strconv.ParseBool(valor)
+	if err != nil {
+		return nil
+	}
+	return &b
 }
 
 // inteiroPositivo falha no boot com valor ausente/zero/negativo: limite

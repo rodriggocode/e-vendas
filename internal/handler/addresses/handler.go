@@ -8,14 +8,20 @@ import (
 	"e-vendas/internal/handler/shared"
 	"e-vendas/internal/responses"
 	addressCase "e-vendas/internal/usecase/addresses"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type addressHandler struct {
-	addressCase *addressCase.AddressUseCase
+	addressCase   *addressCase.AddressUseCase
+	verificarDono customerOwnerChecker
 }
 
-func NewAddressHandler(addressCase *addressCase.AddressUseCase) addressHandler {
-	return addressHandler{addressCase: addressCase}
+func NewAddressHandler(addressCase *addressCase.AddressUseCase, db *pgxpool.Pool) addressHandler {
+	return addressHandler{
+		addressCase:   addressCase,
+		verificarDono: newCustomerOwnerChecker(db),
+	}
 }
 
 func (h *addressHandler) respondErr(w http.ResponseWriter, r *http.Request, op string, userID int, err error) {

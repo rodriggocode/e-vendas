@@ -20,7 +20,7 @@ func (repo *ProductRepository) ListPublicProductsByStoreSlug(ctx context.Context
 	rows, err := repo.db.Query(ctx, `
 		SELECT p.id, p.store_id, p.category_id, c.name, c.slug, p.name,
 			COALESCE(p.description, ''), COALESCE(p.sku, ''), p.price_cents,
-			p.stock_quantity, p.active, p.created_at, p.updated_at,
+			p.stock_quantity, p.active, p.created_at, p.updated_at, p.tem_receita,
 			COUNT(*) OVER() AS total
 		FROM products p
 		JOIN stores s ON s.id = p.store_id AND s.slug = $1 AND s.status = $4
@@ -44,7 +44,7 @@ func (repo *ProductRepository) ListPublicProductsByStoreSlug(ctx context.Context
 		var rowTotal int64
 		if err := rows.Scan(&p.ID, &p.StoreID, &p.CategoryID, &p.CategoryName, &p.CategorySlug, &p.Name,
 			&p.Description, &p.SKU, &p.PriceCents,
-			&stock, &p.Active, &p.CreatedAt, &p.UpdatedAt, &rowTotal); err != nil {
+			&stock, &p.Active, &p.CreatedAt, &p.UpdatedAt, &p.TemReceita, &rowTotal); err != nil {
 			return nil, 0, postgres.ErroDB(ctx, "products.public.list.scan", err)
 		}
 		if stock.Valid {

@@ -40,8 +40,8 @@ func tokenHash(raw string) string {
 }
 
 // ForgotPassword gera um token de uso unico (1h) e envia o link por e-mail.
-// E-mail nao cadastrado retorna domain.ErrNotFound (decisao de produto:
-// mensagem explicita no front; em troca, revela se a conta existe).
+// E-mail nao cadastrado NAO e revelado (contrato generico 200 no handler,
+// anti-enumeration): o caso e apenas logado internamente.
 func (uc *PasswordResetUseCase) ForgotPassword(ctx context.Context, email string) error {
 	email = strings.ToLower(strings.TrimSpace(email))
 	addr, err := mail.ParseAddress(email)

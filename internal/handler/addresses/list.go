@@ -14,9 +14,12 @@ func (h *addressHandler) ListAddresses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	customerID := r.PathValue("customerID")
+	customerID := r.PathValue("customer_id")
 	if customerID == "" {
 		responses.ResponseError(w, http.StatusBadRequest, "invalid_customer_id", "customer_id invalido")
+		return
+	}
+	if !h.autorizarCliente(w, r, customerID, userID) {
 		return
 	}
 

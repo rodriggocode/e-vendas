@@ -28,7 +28,7 @@ func (repo *ProductRepository) ListProducts(ctx context.Context, storeID string,
 		var rowTotal int64
 		if err := rows.Scan(&p.ID, &p.StoreID, &p.CategoryID, &p.Name,
 			&p.Description, &p.SKU, &p.PriceCents,
-			&stock, &p.Active, &p.CreatedAt, &p.UpdatedAt, &rowTotal); err != nil {
+			&stock, &p.Active, &p.CreatedAt, &p.UpdatedAt, &p.TemReceita, &rowTotal); err != nil {
 			return nil, 0, postgres.ErroDB(ctx, "products.list.scan", err)
 		}
 		if stock.Valid {

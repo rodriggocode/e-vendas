@@ -30,6 +30,34 @@ func (f *fakeRepo) Login(ctx context.Context, email string) (domain.User, error)
 	return f.loginUser, nil
 }
 
+func (f *fakeRepo) LoginByCode(ctx context.Context, code string) (domain.User, error) {
+	if f.loginErr != nil {
+		return domain.User{}, f.loginErr
+	}
+	return f.loginUser, nil
+}
+
+func (f *fakeRepo) LoginByGoogle(ctx context.Context, email string) (domain.User, error) {
+	if f.loginErr != nil {
+		return domain.User{}, f.loginErr
+	}
+	if f.loginUser.ID == 0 {
+		return domain.User{}, domain.ErrNotFound
+	}
+	return f.loginUser, nil
+}
+
+func (f *fakeRepo) CreateGoogleUser(ctx context.Context, name, email, passwordHash string) (domain.User, error) {
+	f.loginUser = domain.User{
+		ID:           99,
+		Name:         name,
+		Email:        email,
+		PasswordHash: passwordHash,
+		Active:       true,
+	}
+	return f.loginUser, nil
+}
+
 func (f *fakeRepo) CountLoginFailures(ctx context.Context, emailHash string) (int, time.Time, error) {
 	return f.failures, f.last, nil
 }

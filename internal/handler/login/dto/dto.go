@@ -7,6 +7,12 @@ type LoginRequest struct {
 	Lembrar bool `json:"lembrar"`
 }
 
+type FuncionarioLoginRequest struct {
+	Codigo   string `json:"codigo"`
+	Password string `json:"password"`
+	Lembrar  bool   `json:"lembrar"`
+}
+
 type LoginResponse struct {
 	ID    int    `json:"id"`
 	Name  string `json:"name"`
