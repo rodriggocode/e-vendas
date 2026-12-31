@@ -57,6 +57,15 @@ func (uc *OrderUseCase) GetStoreOrder(ctx context.Context, storeID, orderID stri
 	return uc.repo.GetOrderByStore(ctx, storeID, orderID)
 }
 
+// ConfirmPixPayment confirma manualmente o recebimento de um Pix
+// estático no painel da loja. A regra de estado fica no repositório.
+func (uc *OrderUseCase) ConfirmPixPayment(ctx context.Context, storeID, orderID string, changedByUserID int) (*orders.Order, error) {
+	if strings.TrimSpace(storeID) == "" || strings.TrimSpace(orderID) == "" {
+		return nil, invalid("pedido invalido")
+	}
+	return uc.repo.MarkPixPaymentPaid(ctx, storeID, orderID, changedByUserID)
+}
+
 // UpdateStatus avança o status (painel). A transição válida é conferida
 // na transação do repositório, junto do histórico e dos avisos.
 func (uc *OrderUseCase) UpdateStatus(ctx context.Context, storeID, orderID string, changedByUserID int, toStatus, note string) (*orders.Order, error) {

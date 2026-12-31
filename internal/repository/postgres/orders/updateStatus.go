@@ -34,11 +34,11 @@ func (repo *OrderRepository) UpdateOrderStatus(ctx context.Context, storeID, ord
 	}
 	defer tx.Rollback(ctx)
 
-	var fromStatus, fulfillment, customerID string
+	var fromStatus, fulfillment, customerID, paymentMethod, paymentStatus string
 	err = tx.QueryRow(ctx, `
-		SELECT status, fulfillment_type, customer_id FROM orders
+		SELECT status, fulfillment_type, customer_id, payment_method, payment_status FROM orders
 		WHERE id = $1::uuid AND store_id = $2::uuid FOR UPDATE`, orderID, storeID).
-		Scan(&fromStatus, &fulfillment, &customerID)
+		Scan(&fromStatus, &fulfillment, &customerID, &paymentMethod, &paymentStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrNotFound
 	}
@@ -94,7 +94,11 @@ func (repo *OrderRepository) UpdateOrderStatus(ctx context.Context, storeID, ord
 		return nil, mapOrderErr(ctx, "orders.status.history", err)
 	}
 
-	if orders.NotifyOn(toStatus) {
+	// Pix pendente não dispara avisos de andamento (o aviso nasce na baixa).
+	// Cancelamento continua avisando normalmente.
+	shouldNotify := orders.NotifyOn(toStatus) &&
+		!(paymentMethod == "pix" && paymentStatus != orders.PaymentStatusPaid && toStatus != orders.StatusCancelled)
+	if shouldNotify {
 		var phone, email string
 		err := tx.QueryRow(ctx, `SELECT COALESCE(phone, ''), COALESCE(email, '') FROM customers WHERE id = $1::uuid AND store_id = $2::uuid`, customerID, storeID).
 			Scan(&phone, &email)

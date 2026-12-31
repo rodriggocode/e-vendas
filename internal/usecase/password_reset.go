@@ -75,8 +75,9 @@ func (uc *PasswordResetUseCase) ForgotPassword(ctx context.Context, email string
 
 	link := uc.frontURL + "/nova-senha?token=" + token
 	if err := uc.mailer.SendPasswordReset(ctx, user.Email, link); err != nil {
-		// Compensacao: o link nao saiu, o token nao pode ficar valido.
-		_ = uc.resets.InvalidateResetTokens(ctx, user.ID)
+		// Se o envio falhar (ex: limite de sandbox, spam filter), NÃO invalidamos o token.
+		// O token permanece válido para o usuário tentar novamente ou o sistema tentar
+		// um novo envio na próxima solicitação. Invalidar aqui impediria o retry.
 		return fmt.Errorf("password_reset.send: %w", domain.ErrDB)
 	}
 	return nil

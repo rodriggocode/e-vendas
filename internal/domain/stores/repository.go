@@ -18,6 +18,10 @@ type Repository interface {
 	// loja; paymentInstructions nil mantem o valor atual.
 	UpdateStorePix(ctx context.Context, storeID, pixKey, pixKeyType string, paymentInstructions *string) (*Store, error)
 	GetStoreByID(ctx context.Context, userID int, storeID string) (*Store, error)
+	// GetStoreByIDPublic busca uma loja ativa pelo ID sem exigir vínculo
+	// com o usuário. É usado apenas onde o checkout precisa gerar o QR
+	// Pix; o handler público não expõe a chave em texto na resposta.
+	GetStoreByIDPublic(ctx context.Context, storeID string) (*Store, error)
 	GetStoreBySlug(ctx context.Context, slug string) (*Store, error)
 	// UpdateStorePaused liga/desliga a pausa da loja (switch "loja
 	// aberta/fechada" do painel); devolve a loja atualizada.

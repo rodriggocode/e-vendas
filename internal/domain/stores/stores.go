@@ -61,6 +61,11 @@ type Store struct {
 	Status                 StoreStatus     `json:"status"`
 	RejectionReason        string          `json:"rejection_reason"`
 	Paused                 bool            `json:"paused"`
+	MPClientID             string          `json:"mp_client_id,omitempty"`
+	MPClientSecret         string          `json:"mp_client_secret,omitempty"`
+	MPAccessToken          string          `json:"mp_access_token,omitempty"`
+	MPPreferenceID         string          `json:"mp_preference_id,omitempty"`
+	MPOnboardingStatus     string          `json:"mp_onboarding_status,omitempty"`
 	CreatedAt              time.Time       `json:"created_at"`
 	UpdatedAt              time.Time       `json:"updated_at"`
 }

@@ -3,12 +3,14 @@ package router
 import (
 	"e-vendas/internal/config"
 	"e-vendas/internal/handler"
+	"e-vendas/internal/handler/payments"
 	"e-vendas/internal/mailer"
 	"e-vendas/internal/middleware"
 	"e-vendas/internal/repository/postgres"
 	"e-vendas/internal/responses"
 	"e-vendas/internal/security"
 	"e-vendas/internal/usecase"
+	"e-vendas/internal/usecase/mp"
 
 	storehandler "e-vendas/internal/handler/stores"
 	repositorypostgre "e-vendas/internal/repository/postgres/stores"
@@ -153,6 +155,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("PUT /api/v1/admin/stores/{store_id}/pause", auth(admin(storeHandler.AdminPauseStore)))
 	r.HandleFunc("DELETE /api/v1/admin/stores/{store_id}", auth(admin(storeHandler.AdminDeleteStore)))
 	r.HandleFunc("GET /api/v1/public/stores", storeHandler.ListPublicStores)
+	r.HandleFunc("GET /api/v1/public/stores/{store_id}/pix-qr", storeHandler.GetStorePixQRPublic)
 	r.HandleFunc("GET /api/v1/public/stores/{slug}", storeHandler.GetStoreBySlug)
 
 	// Vendedores/funcionarios da loja: CRUD por loja (dono cadastra,
@@ -204,6 +207,7 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/stores/{store_id}/orders", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.ListStoreOrders)))
 	r.HandleFunc("GET /api/v1/stores/{store_id}/orders/{order_id}", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.GetStoreOrder)))
 	r.HandleFunc("PATCH /api/v1/stores/{store_id}/orders/{order_id}/status", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.UpdateOrderStatus)))
+	r.HandleFunc("PATCH /api/v1/stores/{store_id}/orders/{order_id}/payment", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.ConfirmPixPayment)))
 	// Pedidos de um vendedor (user_id) na loja: histórico com itens e
 	// timeline, para o fluxo de caixa por funcionário/vendedor.
 	r.HandleFunc("GET /api/v1/stores/{store_id}/vendedores/{user_id}/pedidos", auth(middleware.RequireStoreMember(storeRepository)(orderHandler.ListVendedorPedidos)))
@@ -258,6 +262,11 @@ func Router(db *pgxpool.Pool, cfg *config.Config) http.Handler {
 	r.HandleFunc("GET /api/v1/admin/finance/payments", auth(admin(storePaymentHandler.ListStorePayments)))
 	r.HandleFunc("DELETE /api/v1/admin/finance/payments/{id}", auth(admin(storePaymentHandler.DeleteStorePayment)))
 	r.HandleFunc("GET /api/v1/admin/finance/overview", auth(admin(storePaymentHandler.GetFinanceOverview)))
+	// Mercado Pago
+	mpUsecase := mp.NewMercadoPagoUsecase(storeRepository, cfg)
+	mpHandler := payments.NewMercadoPagoHandler(cfg, mpUsecase)
+	r.HandleFunc("POST /api/v1/mp/preference", auth(mpHandler.CreatePreferenceHandler))
+	r.HandleFunc("POST /api/v1/mp/webhook", mpHandler.WebhookHandler)
 
 	addressRepository := addressrepository.NewAddressRepository(db)
 	addressUsecase := addressusecase.NewAddressUseCase(addressRepository)

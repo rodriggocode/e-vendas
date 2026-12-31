@@ -114,7 +114,10 @@ func (repo *OrderRepository) CreateOrder(ctx context.Context, storeID string, us
 	// 1) linha ja vinculada a esta conta de login (user_id);
 	// 2) linha ja cadastrada na loja com o mesmo e-mail ou telefone
 	//    (ex.: duas contas com o mesmo telefone);
-	// 3) criar/atualizar via ON CONFLICT (store_id, user_id).
+	// 3) criar com ON CONFLICT DO NOTHING e reler o cliente vencedor.
+	// A sincronização do cliente vinculado é best-effort: se o e-mail/telefone
+	// atual já pertence a outro cadastro da loja, sincronizar só o nome não
+	// pode derrubar a criação do pedido (era o 409 persistente).
 	var customerID string
 	vinculadoAoUsuario := false
 	if userID > 0 {
@@ -147,19 +150,48 @@ func (repo *OrderRepository) CreateOrder(ctx context.Context, storeID string, us
 		err = tx.QueryRow(ctx, `
 			INSERT INTO customers (store_id, user_id, name, email, phone)
 			VALUES ($1::uuid, $2, $3, NULLIF($4, ''), NULLIF($5, ''))
-			ON CONFLICT (store_id, user_id) WHERE user_id IS NOT NULL
-			DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email, phone = EXCLUDED.phone
+			ON CONFLICT DO NOTHING
 			RETURNING id`, storeID, userID, customerName, userEmail, customerPhone).Scan(&customerID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Corrida ou cadastro equivalente: relê por usuário/e-mail/telefone
+			// em vez de propagar um 23505 de qualquer índice único.
+			err = tx.QueryRow(ctx, `
+				SELECT id FROM customers
+				WHERE store_id = $1 AND (
+					user_id = $6
+					OR ($4 <> '' AND lower(email) = lower($4))
+					OR ($5 <> '' AND phone = $5)
+				)
+				ORDER BY (user_id = $6) DESC, (lower(email) = lower($4)) DESC
+				LIMIT 1`, storeID, customerName, customerPhone, userEmail, userPhone, userID).Scan(&customerID)
+		}
 		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return domain.ErrConflict
+			}
 			return mapOrderErr(ctx, "orders.create.customer", err)
 		}
 	} else if vinculadoAoUsuario {
-		// Mesmo comportamento do DO UPDATE original: sincroniza os
-		// dados da conta logada na linha ja vinculada.
-		if _, err = tx.Exec(ctx, `
+		// Sincroniza a conta logada na linha vinculada, mas sem deixar um
+		// e-mail/telefone já usado por outro cliente da loja virar 409.
+		// O SAVEPOINT permite recuperar a transação após o 23505 e seguir
+		// apenas com o nome.
+		if _, err = tx.Exec(ctx, `SAVEPOINT customer_sync`); err != nil {
+			return mapOrderErr(ctx, "orders.create.customer_sync.begin", err)
+		}
+		_, syncErr := tx.Exec(ctx, `
 			UPDATE customers SET name = $2, email = NULLIF($3, ''), phone = NULLIF($4, '')
-			WHERE id = $1`, customerID, customerName, userEmail, customerPhone); err != nil {
-			return mapOrderErr(ctx, "orders.create.customer", err)
+			WHERE id = $1`, customerID, customerName, userEmail, customerPhone)
+		if syncErr != nil {
+			if _, rollbackErr := tx.Exec(ctx, `ROLLBACK TO SAVEPOINT customer_sync`); rollbackErr != nil {
+				return mapOrderErr(ctx, "orders.create.customer_sync.rollback", rollbackErr)
+			}
+			if _, err = tx.Exec(ctx, `UPDATE customers SET name = $2 WHERE id = $1`, customerID, customerName); err != nil {
+				return mapOrderErr(ctx, "orders.create.customer_name", err)
+			}
+		}
+		if _, err = tx.Exec(ctx, `RELEASE SAVEPOINT customer_sync`); err != nil {
+			return mapOrderErr(ctx, "orders.create.customer_sync.release", err)
 		}
 	}
 
@@ -285,6 +317,9 @@ func (repo *OrderRepository) CreateOrder(ctx context.Context, storeID string, us
 	order.StoreID = storeID
 	order.CustomerID = customerID
 	order.Status = orders.StatusPending
+	// Todo pedido nasce com pagamento pendente; a baixa (paid) é um ato
+	// financeiro posterior (gateway/webhook ou confirmação manual).
+	order.PaymentStatus = orders.PaymentStatusPending
 	order.SubtotalCents = subtotal
 	order.DiscountCents = 0
 	order.ShippingCents = shipping
@@ -301,17 +336,19 @@ func (repo *OrderRepository) CreateOrder(ctx context.Context, storeID string, us
 	if userID > 0 {
 		userIDValue = userID
 	}
+	var paidAt pgtype.Timestamptz
 	err = tx.QueryRow(ctx, `
 		INSERT INTO orders (store_id, customer_id, tracking_code, status, fulfillment_type,
 			payment_method, subtotal_cents, discount_cents, shipping_cents, total_cents,
 			notes, shipping_address, change_for_cents, user_id)
 		VALUES ($1::uuid, $2::uuid, $3, 'pending', $4, $5, $6, 0, $7, $8,
 			NULLIF($9, ''), NULLIF($10, '')::jsonb, $11, $12)
-		RETURNING id, number, created_at, updated_at`,
+		RETURNING id, number, payment_status, paid_at, created_at, updated_at`,
 		storeID, customerID, order.TrackingCode, order.FulfillmentType, order.PaymentMethod,
 		subtotal, shipping, total, order.Notes, string(order.ShippingAddress), order.ChangeForCents,
 		userIDValue).
-		Scan(&order.ID, &order.Number, &order.CreatedAt, &order.UpdatedAt)
+		Scan(&order.ID, &order.Number, &order.PaymentStatus, &paidAt, &order.CreatedAt, &order.UpdatedAt)
+	order.PaidAt = timePtr(paidAt)
 	if err != nil {
 		return mapOrderErr(ctx, "orders.create.order", err)
 	}
@@ -353,9 +390,14 @@ func (repo *OrderRepository) CreateOrder(ctx context.Context, storeID string, us
 		return mapOrderErr(ctx, "orders.create.history", err)
 	}
 
-	if err := insertNotifications(ctx, tx, order.ID, storeID, customerID, customerPhone, userEmail,
-		orders.EventReceived, orders.StatusPending); err != nil {
-		return err
+	// Pix estático só avisa quando o lojista confirma a baixa. Nos demais
+	// métodos (dinheiro/cartão na entrega ou fluxo atual), o aviso nasce
+	// junto do pedido.
+	if order.PaymentMethod != "pix" {
+		if err := insertNotifications(ctx, tx, order.ID, storeID, customerID, customerPhone, userEmail,
+			orders.EventReceived, orders.StatusPending); err != nil {
+			return err
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

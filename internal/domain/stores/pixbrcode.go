@@ -10,7 +10,8 @@ import (
 // do Pix a partir da chave da loja: Payload Format 01, iniciacao 11
 // (estatico/reutilizavel), GUI br.gov.bcb.pix, moeda BRL (986).
 // Valor e opcional (nil = QR sem valor, cliente digita no banco);
-// txid "***" e o placeholder do QR estatico sem transacao vinculada.
+// o txid vai no subcampo 05 do campo 62, com "***" como placeholder
+// do QR estatico sem transacao vinculada.
 // A confirmacao automatica de pagamento NAO vem daqui: ela exige a
 // cobranca dinamica do PSP + webhook (a compilacao desta string, por
 // si so, nao avisa o sistema de que houve pagamento).
@@ -39,7 +40,7 @@ func BuildPixBRCode(pixKey, receiverName, city string, amountCents *int64) (stri
 	payload += brTLV("58", "BR") +
 		brTLV("59", normalizePixField(receiverName, 25, "RECEBEDOR")) +
 		brTLV("60", normalizePixField(city, 15, "BRASIL")) +
-		brTLV("62", brTLV("01", "***")) +
+		brTLV("62", brTLV("05", "***")) +
 		"6304"
 
 	return payload + fmt.Sprintf("%04X", crc16CCITT(payload)), nil

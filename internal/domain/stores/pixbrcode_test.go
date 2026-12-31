@@ -10,7 +10,7 @@ func TestBuildPixBRCodeComValor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	want := "00020101021126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-426614174000520400005303986540510.005802BR5913FULANO DE TAL6008BRASILIA62070103***63045408"
+	want := "00020101021126580014br.gov.bcb.pix0136123e4567-e89b-12d3-a456-426614174000520400005303986540510.005802BR5913FULANO DE TAL6008BRASILIA62070503***6304F93D"
 	if got != want {
 		t.Fatalf("\n got: %s\nwant: %s", got, want)
 	}
@@ -21,7 +21,7 @@ func TestBuildPixBRCodeSemValor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("erro inesperado: %v", err)
 	}
-	want := "00020101021126380014br.gov.bcb.pix0116loja@exemplo.com5204000053039865802BR5915LANCHES DA RITA6008SAO LUIS62070103***63048B50"
+	want := "00020101021126380014br.gov.bcb.pix0116loja@exemplo.com5204000053039865802BR5915LANCHES DA RITA6008SAO LUIS62070503***63042665"
 	if got != want {
 		t.Fatalf("\n got: %s\nwant: %s", got, want)
 	}

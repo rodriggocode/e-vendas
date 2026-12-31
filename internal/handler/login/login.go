@@ -324,7 +324,7 @@ func (h *LoginHandler) LoginGoogleCallback(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	_, token, err := h.loginUseCase.LoginGoogle(ctx, info.Email, info.Name, info.Picture)
+	user, token, err := h.loginUseCase.LoginGoogle(ctx, info.Email, info.Name, info.Picture)
 	if err != nil {
 		if errors.Is(err, logindomain.ErrInactiveUser) {
 			responses.ResponseError(w, http.StatusUnauthorized, "inactive_user", "usuario inativo")
@@ -342,6 +342,14 @@ func (h *LoginHandler) LoginGoogleCallback(w http.ResponseWriter, r *http.Reques
 	))
 
 	voltar := "/"
+	// Verifica se usuário precisa completar perfil (telefone)
+	if user.Phone == "" {
+		// Define cookie para indicar que precisa completar perfil
+		h.definirCookieOnboarding(w, false)
+		voltar = "/perfil?onboarding=true"
+	} else {
+		voltar = "/"
+	}
 	if cookieVoltar, err := r.Cookie("google_oauth_voltar"); err == nil {
 		if decodificado, err := url.QueryUnescape(cookieVoltar.Value); err == nil {
 			voltar = rotaSeguraDeRetorno(decodificado, "")
@@ -459,4 +467,23 @@ type googleUserInfo struct {
 	VerifiedEmail bool   `json:"verified_email"`
 	Name          string `json:"name"`
 	Picture       string `json:"picture"`
+}
+
+// definirCookieOnboarding define um cookie indicando se o usuário precisa
+// completar o perfil (telefone). true = precisa completar, false = já completou.
+func (h *LoginHandler) definirCookieOnboarding(w http.ResponseWriter, completar bool) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "profile_onboarding",
+		Value:    strconv.FormatBool(completar),
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   h.secureCookie,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   86400, // 24 hours
+	})
+}
+
+// limparCookieOnboarding remove o cookie de onboarding.
+func (h *LoginHandler) limparCookieOnboarding(w http.ResponseWriter) {
+	h.definirCookieOnboarding(w, true)
 }

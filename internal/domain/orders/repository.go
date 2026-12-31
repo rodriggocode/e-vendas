@@ -35,6 +35,10 @@ type Repository interface {
 	// e dos avisos ao cliente (outbox).
 	UpdateOrderStatus(ctx context.Context, storeID, orderID string, changedByUserID int, toStatus, note string) (*Order, error)
 
+	// MarkPixPaymentPaid confirma manualmente o recebimento de um Pix
+	// estático: pending -> paid, com paid_at e registro em payments.
+	MarkPixPaymentPaid(ctx context.Context, storeID, orderID string, changedByUserID int) (*Order, error)
+
 	// ClaimPendingEmailNotifications pega e-mails pendentes para envio
 	// (o worker marca processing; whatsapp fica pendente até o provedor).
 	ClaimPendingEmailNotifications(ctx context.Context, limit int) ([]PendingEmail, error)
